@@ -2,7 +2,7 @@
 
 > 脚本：`scripts/cis-k3s-audit.sh`  
 > 目的：把 `k3s-cis-1.7-section1-manual-review.md` 的人工复核固化为可复跑检查，绕开 kube-bench 容器内 hostPath `journalctl` 缺共享库导致的误报。  
-> 范围：**只复核那 22 项**（Section 1 的 21 项 + Worker 4.2.9），不是完整 CIS benchmark，也不修改集群配置。
+> 范围：**只复核 23 项已识别的 k3s 审计适配问题**（原 22 项容器误报 + 原生运行暴露的 1.3.7），不是完整 CIS benchmark，也不修改集群配置。
 
 ## 1. 为什么需要它
 
@@ -58,13 +58,13 @@ bash scripts/cis-k3s-audit.sh --input docs/kube-bench/cis-k3s-audit-2026-11-29.a
 
 | 场景 | 命令 | 结果 |
 |---|---|---|
-| 实时取参 | `bash scripts/cis-k3s-audit.sh server-1 -o docs/kube-bench/cis-k3s-audit-2026-11-29.md` | PASS=22 / FAIL=0，退出 0 |
-| 离线复核 | `bash scripts/cis-k3s-audit.sh --input docs/kube-bench/cis-k3s-audit-2026-11-29.args.txt` | PASS=22 / FAIL=0，与实时一致 |
-| 完整主机名 | `bash scripts/cis-k3s-audit.sh k3s-demo-server-1` | PASS=22 / FAIL=0 |
+| 实时取参 | `bash scripts/cis-k3s-audit.sh server-1 -o docs/kube-bench/cis-k3s-audit-2026-11-29.md` | PASS=23 / FAIL=0，退出 0 |
+| 离线复核 | `bash scripts/cis-k3s-audit.sh --input docs/kube-bench/cis-k3s-audit-2026-11-29.args.txt` | PASS=23 / FAIL=0，与实时一致 |
+| 完整主机名 | `bash scripts/cis-k3s-audit.sh k3s-demo-server-1` | PASS=23 / FAIL=0 |
 | 无效节点 | `bash scripts/cis-k3s-audit.sh nope-9` | 报 `not found in nodes.yml`，退出 1 |
-| **负例注入** | 把捕获参数改成 `anonymous-auth=true`、`secure-port=0`、弱 cipher suite 后 `--input` 复核 | **FAIL=3**，退出 1 |
+| **负例注入** | 把捕获参数改成 `anonymous-auth=true`、`secure-port=0`、弱 cipher suite、controller-manager `bind-address=0.0.0.0` 后 `--input` 复核 | **FAIL=4**，退出 1 |
 
-负例说明脚本不是“永远 PASS”：三项被注入的缺陷分别命中 1.2.1、1.2.16、1.2.31。
+负例说明脚本不是“永远 PASS”：四项被注入的缺陷分别命中 1.2.1、1.2.16、1.2.31、1.3.7。
 
 产物：
 
@@ -73,7 +73,7 @@ bash scripts/cis-k3s-audit.sh --input docs/kube-bench/cis-k3s-audit-2026-11-29.a
 
 ## 5. 局限与后续
 
-- 只覆盖已知误报的 22 项；完整 CIS / k3s CIS self-assessment 仍需另行执行。
+- 只覆盖 23 项已识别的 k3s 审计适配问题；完整 CIS / k3s CIS self-assessment 仍需另行执行（见 `k3s-cis-native-evaluation.md`）。
 - 读取 `journalctl` 的最后 50 行，若组件在更早的时间窗口重启过，需扩大窗口或直接查最新启动日志。
 - `--input` 的文本必须来自**节点本机** `journalctl`，不要用 kube-bench 容器里那条失败命令的输出，否则会把误报固化成“证据”。
 - 若后续要做全量自动化，优先评估在宿主机运行 kube-bench 原生二进制（避开容器缺库），本脚本可作为其中 k3s 特化检查项的补充。

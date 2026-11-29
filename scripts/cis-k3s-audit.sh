@@ -272,7 +272,7 @@ check_one() {
   echo "> 生成时间：$(date '+%Y-%m-%d %H:%M:%S %z')  "
   echo "> 取参来源：${MODE} / ${HOST_LABEL}  "
   echo "> 原始参数：随报告保存为 \`*.args.txt\`  "
-  echo "> 说明：只复核 kube-bench 误报的 22 项，不是完整 CIS benchmark；不修改集群配置。"
+  echo "> 说明：只复核 23 项已识别的 k3s 审计适配问题（原 22 项误报 + 原生运行的 1.3.7），不是完整 CIS benchmark；不修改集群配置。"
   echo
   echo "| Check | 组件 | CIS 期望 | 实际参数 | 结果 |"
   echo "|---|---|---|---|---|"
@@ -301,6 +301,7 @@ check_one() {
 1.3.3|kube-controller-manager|exact|--use-service-account-credentials=true|
 1.3.4|kube-controller-manager|present|--service-account-private-key-file|
 1.3.5|kube-controller-manager|present|--root-ca-file|
+1.3.7|kube-controller-manager|exact|--bind-address=127.0.0.1|
 1.4.1|kube-scheduler|exact|--profiling=false|
 1.4.2|kube-scheduler|exact|--bind-address=127.0.0.1|
 4.2.9|kubelet|both|--tls-cert-file,--tls-private-key-file|

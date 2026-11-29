@@ -1,9 +1,9 @@
 # k3s CIS 自动化复核报告（Section 1 + 4.2.9）
 
-> 生成时间：2026-11-29 10:57:19 +0800  
+> 生成时间：2026-11-29 12:32:21 +0800  
 > 取参来源：vagrant / k3s-demo-server-1  
 > 原始参数：随报告保存为 `*.args.txt`  
-> 说明：只复核 kube-bench 误报的 22 项，不是完整 CIS benchmark；不修改集群配置。
+> 说明：只复核 23 项已识别的 k3s 审计适配问题（原 22 项误报 + 原生运行的 1.3.7），不是完整 CIS benchmark；不修改集群配置。
 
 | Check | 组件 | CIS 期望 | 实际参数 | 结果 |
 |---|---|---|---|---|
@@ -26,13 +26,14 @@
 | 1.3.3 | kube-controller-manager | --use-service-account-credentials=true | --use-service-account-credentials=true | PASS |
 | 1.3.4 | kube-controller-manager | --service-account-private-key-file 存在 | --service-account-private-key-file=/var/lib/rancher/k3s/server/tls/service.current.key | PASS |
 | 1.3.5 | kube-controller-manager | --root-ca-file 存在 | --root-ca-file=/var/lib/rancher/k3s/server/tls/server-ca.crt | PASS |
+| 1.3.7 | kube-controller-manager | --bind-address=127.0.0.1 | --bind-address=127.0.0.1 | PASS |
 | 1.4.1 | kube-scheduler | --profiling=false | --profiling=false | PASS |
 | 1.4.2 | kube-scheduler | --bind-address=127.0.0.1 | --bind-address=127.0.0.1 | PASS |
 | 4.2.9 | kubelet | --tls-cert-file,--tls-private-key-file 均存在 | --tls-cert-file=/var/lib/rancher/k3s/agent/serving-kubelet.crt; --tls-private-key-file=/var/lib/rancher/k3s/agent/serving-kubelet.key | PASS |
 
 ## 汇总
 
-- PASS: 22
+- PASS: 23
 - FAIL: 0
 - SKIP: 0
 
