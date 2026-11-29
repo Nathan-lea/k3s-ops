@@ -18,6 +18,8 @@ K3S="${PROJECT_DIR}/k3s-ops.sh"
 export VAGRANT_STUB_LOG="$(new_tmpdir)/vagrant.log"
 export ANSIBLE_STUB_LOG="$(new_tmpdir)/ansible.log"
 export KUBECTL_STUB_LOG="$(new_tmpdir)/kubectl.log"
+# add-node 等命令会走 ensure_inventory；覆盖输出路径，避免污染仓库默认 inventory
+export K3S_OPS_INVENTORY="$(new_tmpdir)/inventory.generated.yml"
 trap cleanup_all EXIT
 
 guard_stubs
