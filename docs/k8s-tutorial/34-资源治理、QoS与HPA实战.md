@@ -255,6 +255,8 @@ HPA 只有在指标可用（Metrics Server 正常运行）时才能计算扩缩�
 
 > **OOMKilled 判定要点：** ExitCode `137` = 128+9（SIGKILL）。在 `describe pod` 的 `Last State.Terminated` 可清晰看到 `Reason: OOMKilled`。
 
+> 节点内存/CPU 打满、HPA 失效这类告警触发后，按 [第 36 章 Runbook](36-Kubernetes故障排查实战Runbook.md) 的告警处理路径走：先确认影响面、再止血（扩容/限流/回滚）、最后复盘 request/limit 与 HPA 阈值；47 章 Alertmanager 规则可把处理链接指向该 Runbook。
+
 ---
 
 ## 6. 改前/改后对照

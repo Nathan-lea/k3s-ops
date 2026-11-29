@@ -401,6 +401,8 @@ kubectl --kubeconfig ./kubeconfig explain pod.spec.containers.securityContext.ap
 | 非 root 绑 80 失败 | 环境未把 pod netns 的 `ip_unprivileged_port_start` 置 0 | 加回 `NET_BIND_SERVICE`，或改用 >1024 端口 |
 | 想临时放行调试 | 需要放宽该命名空间门槛 | 降级为 `baseline`，或临时摘掉 `enforce` 标签（记得复原） |
 
+> 上表处理的是 PSA 门槛与 `securityContext` 本身；若怀疑是准入 webhook chain 故障（拒绝所有写入），不要逐个改 Pod 试错，转 [第 36 章 Runbook](36-Kubernetes故障排查实战Runbook.md) 与 [第 53 章安全加固清单](53-集群安全加固清单.md) 的定位/逃生步骤。
+
 ---
 
 ## 11. Rancher 界面对照

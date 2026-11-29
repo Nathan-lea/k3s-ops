@@ -289,6 +289,8 @@ Waiting for deployment "web" rollout to finish: 1 out of 2 new replicas have bee
 | **`kubectl delete pod` 卡住很久** | `preStop` 执行过久、应用未响应 `SIGTERM`、`terminationGracePeriodSeconds` 设置过大 | `kubectl --kubeconfig ./kubeconfig describe pod <pod>`、查看应用日志 | 缩短 `preStop`、优化应用优雅关闭逻辑、按需调整 `terminationGracePeriodSeconds`（但不宜过小） |
 | **滚动更新卡住** | 新 Pod `readinessProbe` 永远失败 | `kubectl --kubeconfig ./kubeconfig rollout status deploy/<name>`、`kubectl --kubeconfig ./kubeconfig describe pod -l app=<name>,version=new` | 暂停更新（`kubectl rollout pause`）排查后再恢复（`kubectl rollout resume`）或回滚（`kubectl rollout undo`） |
 
+> 上表是“按症状查单个 Pod”的清单；遇到多 Pod 或节点级故障，按 [第 36 章 Runbook](36-Kubernetes故障排查实战Runbook.md) 的“现象 → 分层排查 → 止血 → 恢复 → 复盘”流程推进，避免逐条试错。第 47 章的告警规则可直接把处理链接指到该 Runbook。
+
 ---
 
 ## 7. Rancher 界面对照
