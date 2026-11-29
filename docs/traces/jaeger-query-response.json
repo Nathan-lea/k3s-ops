@@ -1,0 +1,48 @@
+{
+  "data": [
+    {
+      "traceID": "5b8efff798038103d269b633813fc60c",
+      "spans": [
+        {
+          "traceID": "5b8efff798038103d269b633813fc60c",
+          "spanID": "eee19b7ec3c1b174",
+          "operationName": "otlp-http-demo-span",
+          "references": [],
+          "startTime": "<epoch-microseconds, 会变>",
+          "duration": "<50ms>",
+          "tags": [
+            {
+              "key": "internal.span.format",
+              "type": "string",
+              "value": "otlp"
+            },
+            {
+              "key": "otel.status_code",
+              "type": "string",
+              "value": "OK"
+            },
+            {
+              "key": "span.kind",
+              "type": "string",
+              "value": "server"
+            }
+          ],
+          "logs": [],
+          "processID": "p1",
+          "warnings": null
+        }
+      ],
+      "processes": {
+        "p1": {
+          "serviceName": "k3s-trace-demo",
+          "tags": []
+        }
+      },
+      "warnings": null
+    }
+  ],
+  "total": 0,
+  "limit": 0,
+  "offset": 0,
+  "errors": null
+}
