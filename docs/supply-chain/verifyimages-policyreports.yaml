@@ -1,0 +1,85 @@
+apiVersion: v1
+items:
+- apiVersion: wgpolicyk8s.io/v1alpha2
+  kind: PolicyReport
+  metadata:
+    creationTimestamp: "2026-11-29T02:45:05Z"
+    generation: 2
+    labels:
+      app.kubernetes.io/managed-by: kyverno
+    name: 2be93c16-f55f-44c1-a174-94062c5dabaa
+    namespace: supplychain-demo
+    ownerReferences:
+    - apiVersion: v1
+      kind: Pod
+      name: unsigned
+      uid: 2be93c16-f55f-44c1-a174-94062c5dabaa
+    resourceVersion: "1899048"
+    uid: 02b4145c-f0bb-4f09-a875-e9a284052545
+  results:
+  - message: unverified image ghcr.io/kyverno/test-verify-image:unsigned
+    policy: verify-image-supplychain-demo
+    properties:
+      process: admission review
+    result: fail
+    rule: verify-signed-image
+    scored: true
+    source: kyverno
+    timestamp:
+      nanos: 0
+      seconds: 1795920304
+  scope:
+    apiVersion: v1
+    kind: Pod
+    name: unsigned
+    namespace: supplychain-demo
+    uid: 2be93c16-f55f-44c1-a174-94062c5dabaa
+  summary:
+    error: 0
+    fail: 1
+    pass: 0
+    skip: 0
+    warn: 0
+- apiVersion: wgpolicyk8s.io/v1alpha2
+  kind: PolicyReport
+  metadata:
+    creationTimestamp: "2026-11-29T02:45:02Z"
+    generation: 2
+    labels:
+      app.kubernetes.io/managed-by: kyverno
+    name: b66dc630-9f2f-4a16-9671-0f3cbdcf87e9
+    namespace: supplychain-demo
+    ownerReferences:
+    - apiVersion: v1
+      kind: Pod
+      name: signed
+      uid: b66dc630-9f2f-4a16-9671-0f3cbdcf87e9
+    resourceVersion: "1899034"
+    uid: 70074350-d2bd-446b-908f-fa359db8e585
+  results:
+  - message: image verified
+    policy: verify-image-supplychain-demo
+    properties:
+      process: admission review
+    result: pass
+    rule: verify-signed-image
+    scored: true
+    source: kyverno
+    timestamp:
+      nanos: 0
+      seconds: 1795920294
+  scope:
+    apiVersion: v1
+    kind: Pod
+    name: signed
+    namespace: supplychain-demo
+    uid: b66dc630-9f2f-4a16-9671-0f3cbdcf87e9
+  summary:
+    error: 0
+    fail: 0
+    pass: 1
+    skip: 0
+    warn: 0
+kind: List
+metadata:
+  resourceVersion: ""

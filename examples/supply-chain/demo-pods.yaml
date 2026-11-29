@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: signed
+  namespace: supplychain-demo
+spec:
+  containers:
+    - name: signed
+      image: ghcr.io/kyverno/test-verify-image:signed
+      imagePullPolicy: IfNotPresent
+  restartPolicy: Never
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unsigned
+  namespace: supplychain-demo
+spec:
+  containers:
+    - name: unsigned
+      image: ghcr.io/kyverno/test-verify-image:unsigned
+      imagePullPolicy: IfNotPresent
+  restartPolicy: Never
