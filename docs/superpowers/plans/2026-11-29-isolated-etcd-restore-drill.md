@@ -222,7 +222,7 @@ vagrant ssh k3s-demo-server-1 -- sudo cat /var/lib/rancher/k3s/server/node-token
 ```
 Verify:
 ```bash
-tar -tf <TEMP>/pv-t0.tar | grep -q './marker.txt' && \
+tar -tf <TEMP>/pv-t0.tar | grep -q './important.txt' && \
 test -s <TEMP>/<SNAP> && test -s <TEMP>/server.token && echo "T0_CAPTURE_OK"
 sha256sum <TEMP>/<SNAP> <TEMP>/pv-t0.tar > <TEMP>/checksums.txt
 ```
@@ -246,7 +246,7 @@ Expected: 两处均输出 `$T1`，与 T0 不同。
 Run:
 ```bash
 vagrant ssh k3s-demo-server-1 -- "sudo tar -C '$PV_PATH' -cf - ." > <TEMP>/pv-t1.tar
-tar -xOf <TEMP>/pv-t1.tar ./marker.txt
+tar -xOf <TEMP>/pv-t1.tar ./important.txt
 cd <REPO> && vagrant halt k3s-demo-server-1 k3s-demo-agent-1
 vagrant status | grep -E 'k3s-demo-(server|agent)-1'
 ```
@@ -321,7 +321,7 @@ Run（`PV_PATH` 取自 `<TEMP>/pv-meta.txt` 第一行）:
 ```bash
 vagrant ssh k3s-dr-demo-server-1 -- sudo mkdir -p "'$PV_PATH'"
 vagrant ssh k3s-dr-demo-server-1 -- "sudo tar -C '$PV_PATH' -xf -" < <TEMP>/pv-t1.tar
-vagrant ssh k3s-dr-demo-server-1 -- sudo cat "'$PV_PATH'/marker.txt"
+vagrant ssh k3s-dr-demo-server-1 -- sudo cat "'$PV_PATH'/important.txt"
 ```
 Expected: 输出为 T1 新值。**必须先放 T1 数据再 restore**，否则无法实证“etcd 恢复不动 PV 文件”。
 
@@ -346,11 +346,12 @@ Run:
 vagrant ssh k3s-dr-demo-server-1 -- sudo mkdir -p /var/lib/rancher/k3s/server/db/snapshots
 vagrant ssh k3s-dr-demo-server-1 -- "sudo tee /var/lib/rancher/k3s/server/db/snapshots/<SNAP> >/dev/null" < <TEMP>/<SNAP>
 
-# 镜像 k3s-restore.yml 的 peer URL 检查
-vagrant ssh k3s-demo-server-1 -- sudo sh -c \
-  "strings /var/lib/rancher/k3s/server/db/snapshots/<SNAP> | grep -Eo 'https://[0-9.]+:2380' | sort -u"
+# 镜像 k3s-restore.yml 的 peer URL 检查：直接在本地快照副本上做
+# 不要经 vagrant ssh 传 strings —— 参数拼接会让 strings 读空 stdin，给出假的 STOP 信号
+grep -aoE 'https://[0-9.]+:2380' <TEMP>/<SNAP> | sort -u
+vagrant ssh k3s-dr-demo-server-1 -- sudo k3s --version
 ```
-Expected: 输出含 `https://192.168.56.10:2380`（会变但应与源 IP 一致）。若出现其它 IP（如 `10.0.2.15`），**立即停止**，不得执行 cluster-reset；把失败记入证据草稿并进入 Task 6 清理。版本核对同样在此时完成。
+Expected: 输出含 `https://192.168.56.10:2380`（会变但应与源 IP 一致）；版本与源一致。若出现其它 IP（如 `10.0.2.15`），**立即停止**，不得执行 cluster-reset；把失败记入证据草稿并进入 Task 6 清理。
 
 - [ ] **Step 2: 执行 cluster-reset 恢复并记录 RTO 起点**
 
@@ -388,7 +389,7 @@ Run:
 KUBECONFIG=<TEMP>/kubeconfig.target kubectl -n dr-drill get cm dr-marker -o jsonpath='{.data.phase}{"\n"}'
 KUBECONFIG=<TEMP>/kubeconfig.target kubectl -n dr-drill get pvc dr-data
 KUBECONFIG=<TEMP>/kubeconfig.target kubectl get pv
-vagrant ssh k3s-dr-demo-server-1 -- sudo cat "'$PV_PATH'/marker.txt"
+vagrant ssh k3s-dr-demo-server-1 -- sudo cat "'$PV_PATH'/important.txt"
 ```
 Expected: ConfigMap phase 回到 T0 旧值（T1 新值消失）；PVC/PV 对象存在；**PV 目录里的 marker 仍是 T1 新值**——这就是“etcd 快照不含 PV 数据”的实证。
 

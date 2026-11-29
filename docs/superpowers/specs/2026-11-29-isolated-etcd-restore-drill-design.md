@@ -45,7 +45,7 @@
 | 成员身份 / peer URL | R2 证据：成员名形如 `k3s-r2-lab-server-1-3a1b1527`（node-name + 哈希），peer URL 为 `https://<ip>:2380`；与快照不一致会启动循环，preflight 默认 fail-fast | 目标必须在 **k3s 配置层**对齐源 node-name / IP / token / 版本，但 **VM 名保持不同**；这是身份模拟，不是共享状态 |
 | 恢复命令权威 | 第 48/12 章与 `ansible/playbooks/k3s-restore.yml` 一致使用 `k3s server --cluster-reset --cluster-reset-restore-path=<path>`；`k3s etcd-snapshot restore` 不是本项目既定路径 | 本次恢复命令以 `--cluster-reset` 为准，复用 playbook 的 preflight 检查项 |
 | k3s token | `/var/lib/rancher/k3s/server/token` 是 server token（Secret 加密/引导），`node-token` 是节点注册 token；第 12 章要求单机迁移“新机用同一 server-token” | 目标必须同时对齐这两个文件；只对齐 `node-token` 不足以解密 Secret |
-| Kyverno | 源集群有 `failurePolicy=Fail` webhook，控制器钉在 agent-1；目标单节点没有这些控制器 | 恢复后的目标会被 webhook 卡住写入；必须在目标侧显式删除 webhook（见 §4.5），且**不得**复用源集群的逃生步骤 |
+| Kyverno | 源集群有 `failurePolicy=Fail` webhook，控制器钉在 agent-1；目标单节点没有这些控制器 | 恢复后的目标会被 webhook 卡住写入；必须在目标侧显式删除 webhook（见 §4 第 5 项），且**不得**复用源集群的逃生步骤 |
 | 源集群状态 | 用户已停机（`vagrant status` 两台 poweroff） | T0 采集前需短暂启动源集群，采完再停 |
 
 ## 4. 已决定的方案（设计者的选择，非用户逐项确认的细节）
@@ -79,7 +79,7 @@
 
 | # | 验收项 | 判定 |
 |---|---|---|
-| AC0 | 目标身份与源一致（hostname/IP/k3s 版本），peer URL preflight 通过 | 目标 `hostname`/`ip addr` 与源记录一致；preflight 未 fail-fast |
+| AC0 | 目标 k3s 身份与源一致（node-name/IP/k3s 版本），VM hostname 保持不同，peer URL preflight 通过 | 目标 k3s node-name/IP/版本与源记录一致、VM hostname 为 `k3s-dr-demo-server-1`；preflight 未 fail-fast |
 | AC1 | T0 快照与 PV 副本都已保存到仓库外临时目录并记录校验值 | 文件存在且大小非零 |
 | AC2 | T0 后变更已生效 | ConfigMap 新值可读、PV 文件新内容可读 |
 | AC3 | 目标 etcd restore 成功 | 目标上 ConfigMap 回到 T0 旧值、新值消失；PVC/PV 对象存在 |

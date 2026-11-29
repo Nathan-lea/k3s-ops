@@ -128,6 +128,20 @@ $ kubectl -n dr-drill exec deploy/dr-writer -- cat /data/important.txt
 T0-old-2026-11-29T21:11:05+08:00        # 显式恢复 PV 后回到 T0（会变）
 ```
 
+集群可用性真实样例：
+
+```text
+$ kubectl get nodes -o wide
+k3s-demo-agent-1    NotReady   ...   192.168.56.20   # 源 agent VM 停机，预期
+k3s-demo-server-1   Ready      ...   192.168.56.10   # 目标 server
+$ kubectl -n kube-system get deploy coredns
+NAME      READY   UP-TO-DATE   AVAILABLE
+coredns   1/1     1            1
+$ kubectl get validatingwebhookconfiguration,mutatingwebhookconfiguration \
+    -l webhook.kyverno.io/managed-by=kyverno
+No resources found
+```
+
 ## 4. 结论
 
 - **etcd 快照不携带 PV 数据**：restore 后 etcd 对象回到 T0，但本地 PV 目录里的文件仍是 T1；只有显式拷回 PV 副本，业务 Pod 才读到 T0 旧值。
@@ -161,6 +175,8 @@ T0-old-2026-11-29T21:11:05+08:00        # 显式恢复 PV 后回到 T0（会变�
 清理顺序：`vagrant destroy -f k3s-dr-demo-server-1` → `TEMP_GONE` → `IP_FREE` → `vagrant up` 源集群 → 删除 `dr-drill`。
 
 > 清理时遇到一次源侧 Kyverno webhook 拦写：`failed calling webhook "validate.kyverno.svc-fail": no endpoints available`。未对源侧降级或删除 webhook，只等待 Kyverno endpoints 就绪后重试删除成功；源控制面未被修改。
+
+> 证据边界：AC8/AC11/AC12 的原始命令输出与 sha256/hash 值仅存在于演练终端与仓库外 `<TEMP>`，按隔离要求随临时目录一并删除、不入库；此处记录的是当时逐项核验的结论，§3 的命令与真实样例输出可复核演练路径。
 
 ## 7. 未覆盖范围
 
