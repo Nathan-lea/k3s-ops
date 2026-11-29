@@ -54,6 +54,7 @@ ALLOW_PATH_PATTERNS=(
   "/data/k8s-local-path" # production/ LOCALDISK_PATH 默认值（production/config/cluster.env.local.example）
   "/data/important.txt"  # 48章容器内 PV 备份恢复演练标记文件（教程刻意内容）
   "/data/version.txt"    # 48章容器内 PV 备份恢复演练版本文件（教程刻意内容）
+  "/data/from-"          # 54章 NFS/RWX 轻量实测容器内写入的演示文件名（from-server1.txt / from-agent1.txt）
 )
 
 # 检查脚本自身（内含正则字符串，不参与内容扫描）
