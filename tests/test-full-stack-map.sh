@@ -168,6 +168,22 @@ for nn in nodes:
         if isinstance(v, str) and ('实测' in v or '样例' in v) and '会变' not in v:
             nondet.append('%s.%s' % (nn.get('id', '?'), f))
 emit(not nondet, '实测/样例文本标注会变', '未标注：%s' % ','.join(nondet[:10]))
+
+# ---- Task 6: DOM 装配 ----
+bm = re.search(r'<script id="map-boot">(.*?)</script>', html, re.S)
+boot = bm.group(1) if bm else ''
+for token in ['map-data', 'renderLayered', 'renderNetwork', 'renderLifecycle',
+              'renderDetail', 'renderChecklist', 'STATE_KEY',
+              'safeGetState', 'safeSetState', 'exportChecklist']:
+    emit(token in boot, 'map-boot 引用 %s' % token)
+emit(not re.search(r'https?://|fetch\(|XMLHttpRequest|src=', boot), 'map-boot 无网络与外部资源')
+emit("closest(ev.target, 'data-node')) && t.tagName === 'BUTTON'" in boot,
+     '节点点击只响应按钮，避免 L3 行误跳 L2')
+emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
+logic_txt = re.search(r'<script id="map-logic">(.*?)</script>', html, re.S)
+logic_txt = logic_txt.group(1) if logic_txt else ''
+emit(('localStorage' not in boot or ('safeGetState' in boot and 'safeSetState' in boot))
+     and 'try {' in logic_txt, '状态访问经安全封装')
 PY
   )
 }

@@ -11,9 +11,44 @@ header { padding: 16px 24px; border-bottom: 1px solid #30363d; }
 h1 { margin: 0; font-size: 20px; color: #e6edf3; }
 .subtitle { color: #8b949e; font-size: 13px; }
 main { padding: 16px 24px; }
+.toolbar { position: sticky; top: 0; z-index: 5; background: #161b22f2; border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 5px 0; }
+.label { color: #8b949e; font-size: 12px; min-width: 34px; }
+button, select, input { font: inherit; color: #c9d1d9; background: #21262d; border: 1px solid #30363d; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover, select:hover { border-color: #58a6ff; }
+button.active { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+input[type="search"] { min-width: 180px; cursor: text; }
+.hint { color: #8b949e; font-size: 12px; }
+.domain, .stage { margin: 18px 0; }
+.domain > h3, .stage > h3 { font-size: 15px; color: #e6edf3; border-left: 3px solid #1f6feb; padding-left: 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.node { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 66px; padding: 8px 10px; }
+.node-name { font-weight: 600; color: #e6edf3; }
+.node-role { color: #8b949e; font-size: 12px; margin-top: 4px; line-height: 1.4; }
+.network .hub { display: inline-block; padding: 8px 16px; border: 2px solid #1f6feb; border-radius: 999px; margin: 4px 0 12px; font-weight: 600; }
+.edges { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 12px; font-size: 12px; }
+.edges li { border-bottom: 1px solid #21262d; padding: 3px 0; }
+.edges b { color: #d29922; margin: 0 6px; }
+.checklist table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.checklist td, .checklist th { border: 1px solid #30363d; padding: 6px 8px; text-align: left; vertical-align: top; }
+.checklist label { display: inline-block; margin: 0 10px 4px 0; white-space: nowrap; }
+.enums { color: #8b949e; font-size: 12px; }
+.enums .enum { border: 1px solid #30363d; border-radius: 4px; padding: 1px 6px; margin-right: 6px; }
+.detail { max-width: 900px; }
+.detail dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; }
+.detail dt { color: #8b949e; }
+.detail dd { margin: 0; }
+.export { white-space: pre-wrap; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; max-height: 420px; overflow: auto; }
+.empty { color: #8b949e; }
 @media print {
+  :root { color-scheme: light; }
   body { background: #fff; color: #000; }
   header { border-bottom: 1px solid #999; }
+  .toolbar button, .toolbar input, .toolbar select { display: none !important; }
+  .toolbar { position: static; border: 0; padding: 0; }
+  h1, .node-name, .detail h2, .domain > h3, .stage > h3 { color: #000; }
+  .subtitle, .node-role, .label, .hint, .enums, .empty { color: #444; }
+  .node, .domain, .stage, tr { break-inside: avoid; }
 }
 </style>
 </head>
@@ -1930,7 +1965,148 @@ function exportChecklist(data, state) {
 }
 </script>
 <script id="map-boot">
-/* DOM 装配区 */
+(function () {
+  var app = document.getElementById('app');
+  if (!app) return;
+  var raw = document.getElementById('map-data').textContent;
+  var data = JSON.parse(raw);
+  var state = safeGetState();
+  var stateKey = STATE_KEY;
+  var ui = {level: 'L1', view: 'layered', tier: 'full', group: 'all',
+            query: '', gapsOnly: false, selected: null};
+
+  function opts() {
+    return {tier: ui.tier, group: ui.group, query: ui.query,
+            gapsOnly: ui.gapsOnly, state: state};
+  }
+
+  function button(label, attr, value, active) {
+    return '<button type="button" ' + attr + '="' + esc(value) + '"' +
+      (active ? ' class="active"' : '') + '>' + esc(label) + '</button>';
+  }
+
+  function toolbar() {
+    var groups = '<option value="all">全部域</option>' + data.groups.map(function (g) {
+      return '<option value="' + esc(g.id) + '"' +
+        (ui.group === g.id ? ' selected' : '') + '>' + esc(g.name) + '</option>';
+    }).join('');
+    return '<div class="toolbar">' +
+      '<div class="row"><span class="label">层级</span>' +
+      button('L1 组件地图', 'data-level', 'L1', ui.level === 'L1') +
+      button('L2 节点详解', 'data-level', 'L2', ui.level === 'L2') +
+      button('L3 自查表', 'data-level', 'L3', ui.level === 'L3') + '</div>' +
+      (ui.level === 'L1' ? '<div class="row"><span class="label">视图</span>' +
+        button('分层地图', 'data-view', 'layered', ui.view === 'layered') +
+        button('关系网', 'data-view', 'network', ui.view === 'network') +
+        button('生命周期', 'data-view', 'lifecycle', ui.view === 'lifecycle') + '</div>' : '') +
+      '<div class="row"><span class="label">档位</span>' +
+      '<select data-tier><option value="full"' + (ui.tier === 'full' ? ' selected' : '') +
+      '>正规军</option><option value="minimal"' + (ui.tier === 'minimal' ? ' selected' : '') +
+      '>最小可用</option></select>' +
+      '<span class="label">域</span><select data-group>' + groups + '</select>' +
+      '<span class="label">搜索</span><input type="search" data-query value="' +
+      esc(ui.query) + '">' +
+      '<label><input type="checkbox" data-gaps' + (ui.gapsOnly ? ' checked' : '') +
+      '> 只看缺口</label></div>' +
+      '<div class="row"><button type="button" data-action="export">导出自查结果</button>' +
+      '<button type="button" data-action="clear">清空本机状态</button>' +
+      '<span class="hint">状态只存本机（' + esc(stateKey) + '），不上传</span></div></div>';
+  }
+
+  function body() {
+    var o = opts();
+    if (ui.level === 'L2') {
+      if (!ui.selected) {
+        var list = visibleNodes(data, o);
+        return '<section class="domain"><h3>选择节点查看 L2 详解</h3><div class="cards">' +
+          list.map(function (n) {
+            return '<button type="button" class="node" data-select="' + esc(n.id) +
+              '">' + esc(n.name) + '</button>';
+          }).join('') + '</div></section>';
+      }
+      var node = data.nodes.find(function (n) { return n.id === ui.selected; });
+      return '<div><button type="button" data-action="back">返回节点列表</button>' +
+        renderDetail(node, state) + '</div>';
+    }
+    if (ui.level === 'L3') return renderChecklist(data, state, o);
+    if (ui.view === 'network') return renderNetwork(data, state, o);
+    if (ui.view === 'lifecycle') return renderLifecycle(data, state, o);
+    return renderLayered(data, state, o);
+  }
+
+  function render() {
+    app.innerHTML = toolbar() + body();
+  }
+
+  function setStatus(id, value) {
+    state = safeSetState(id, value);
+  }
+
+  function closest(el, attr) {
+    var cur = el;
+    while (cur && cur !== app) {
+      if (cur.getAttribute && cur.getAttribute(attr) !== null) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  app.addEventListener('click', function (ev) {
+    var t;
+    if ((t = closest(ev.target, 'data-level'))) {
+      ui.level = t.getAttribute('data-level'); render(); return;
+    }
+    if ((t = closest(ev.target, 'data-view'))) {
+      ui.view = t.getAttribute('data-view'); render(); return;
+    }
+    if ((t = closest(ev.target, 'data-select'))) {
+      ui.selected = t.getAttribute('data-select'); render(); return;
+    }
+    if ((t = closest(ev.target, 'data-node')) && t.tagName === 'BUTTON') {
+      ui.selected = t.getAttribute('data-node'); ui.level = 'L2'; render(); return;
+    }
+    if ((t = closest(ev.target, 'data-gaps'))) {
+      ui.gapsOnly = t.checked; render(); return;
+    }
+    if ((t = closest(ev.target, 'data-action'))) {
+      var action = t.getAttribute('data-action');
+      if (action === 'back') { ui.selected = null; render(); }
+      if (action === 'clear') {
+        data.nodes.forEach(function (n) { state = safeSetState(n.id, '未评估'); });
+        render();
+      }
+      if (action === 'export') {
+        var out = document.createElement('pre');
+        out.className = 'export';
+        out.textContent = exportChecklist(data, state);
+        app.appendChild(out);
+        try { out.focus(); document.execCommand('copy'); } catch (e) { /* 手动复制 */ }
+      }
+    }
+  });
+
+  app.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (el.hasAttribute('data-tier')) { ui.tier = el.value; render(); }
+    else if (el.hasAttribute('data-group')) { ui.group = el.value; render(); }
+    else if (el.hasAttribute('data-status-for')) {
+      setStatus(el.getAttribute('data-status-for'), el.value); render();
+    } else if (el.name && el.name.indexOf('status-') === 0) {
+      setStatus(el.name.slice(7), el.value); render();
+    }
+  });
+
+  app.addEventListener('input', function (ev) {
+    var el = ev.target;
+    if (el.hasAttribute('data-query')) {
+      ui.query = el.value; render();
+      var box = app.querySelector('[data-query]');
+      if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+    }
+  });
+
+  render();
+})();
 </script>
 </body>
 </html>
