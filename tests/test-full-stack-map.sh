@@ -180,6 +180,7 @@ emit(not re.search(r'https?://|fetch\(|XMLHttpRequest|src=', boot), 'map-boot �
 emit("closest(ev.target, 'data-node')) && t.tagName === 'BUTTON'" in boot,
      '节点点击只响应按钮，避免 L3 行误跳 L2')
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
+emit('手动选择下方文本' in boot, '导出失败时提示手动复制')
 logic_txt = re.search(r'<script id="map-logic">(.*?)</script>', html, re.S)
 logic_txt = logic_txt.group(1) if logic_txt else ''
 emit(('localStorage' not in boot or ('safeGetState' in boot and 'safeSetState' in boot))
@@ -216,7 +217,11 @@ Object.keys(views).forEach(function (key) {
   var missing = data.nodes.filter(function (n) { return html.indexOf(n.name) === -1; });
   emit(missing.length === 0, key + ' 视图含全部节点名', '缺：' + missing.slice(0, 5).map(function (n) { return n.id; }).join(','));
   var count = (html.match(/data-node=/g) || []).length;
-  emit(count === data.nodes.length, key + ' 视图节点出现次数一致', '实际 ' + count + ' / ' + data.nodes.length);
+  if (key === 'lifecycle') {
+    emit(count >= data.nodes.length, '生命周期节点可出现在多个阶段', '合计 ' + count);
+  } else {
+    emit(count === data.nodes.length, key + ' 视图节点出现次数一致', '实际 ' + count + ' / ' + data.nodes.length);
+  }
 });
 var missingGroups = data.groups.filter(function (g) { return views.layered.indexOf(g.name) === -1; });
 emit(missingGroups.length === 0, '分层地图含 17 个组名', '缺：' + missingGroups.length);
@@ -224,6 +229,41 @@ var kinds = ['提供', '依赖', '替代', '兜底'];
 emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
 var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
 emit(missingStages.length === 0, '生命周期含 7 个阶段名', '缺：' + missingStages.length);
+
+// 生命周期阶段归属：治理标签并入最后的“升级 / 治理”阶段
+var stageHtml = {};
+data.stages.forEach(function (s) {
+  var re = new RegExp('<section class="stage" data-stage="' + s.id + '">([\\s\\S]*?)</section>');
+  var hit = views.lifecycle.match(re);
+  stageHtml[s.id] = hit ? hit[1] : '';
+});
+var stageBad = [];
+data.stages.forEach(function (s) {
+  var alias = s.id === 'upgrade' ? ['upgrade', 'governance'] : [s.id];
+  data.nodes.forEach(function (n) {
+    var tagged = (n.contexts || []).some(function (c) { return alias.indexOf(c) !== -1; });
+    if (tagged && stageHtml[s.id].indexOf('data-node="' + n.id + '"') === -1) {
+      stageBad.push(s.id + ':' + n.id);
+    }
+  });
+});
+emit(stageBad.length === 0, '生命周期各阶段含全部标记节点', '缺 ' + stageBad.length);
+
+// L1 状态标签与档位
+var layeredStatus = renderLayered(data, {etcd: '部分'}, {});
+emit(layeredStatus.indexOf('现状：部分') !== -1 && layeredStatus.indexOf('参考：应有') !== -1,
+     'L1 节点分列显示参考档与读者现状');
+var minimalView = renderLayered(data, {}, {tier: 'minimal'});
+emit(minimalView.indexOf('参考：不适用') !== -1 &&
+     minimalView.indexOf('data-node="cert-manager"') !== -1,
+     '最小可用档保留 full 节点并标注不适用');
+var gapState = {};
+data.nodes.forEach(function (n) { gapState[n.id] = '已覆盖'; });
+gapState.etcd = '部分';
+var gapView = renderLayered(data, gapState, {gapsOnly: true, state: gapState});
+emit(gapView.indexOf('data-node="etcd"') !== -1 &&
+     gapView.indexOf('data-node="kube-apiserver"') === -1,
+     'L1 只看缺口过滤已覆盖节点');
 
 var scoped = renderLayered(data, state, {group: 'ext-secret'});
 var expected = data.nodes.filter(function (n) { return n.group === 'ext-secret'; });
@@ -271,16 +311,29 @@ var leakedGaps = data.nodes.filter(function (n) {
 emit(expectedGaps.every(function (n) { return gaps.indexOf('data-node="' + n.id + '"') !== -1; }) && leakedGaps.length === 0,
      'gapsOnly 只显示待处理节点', '泄漏 ' + leakedGaps.length);
 
-emit(filterNodes(data, {tier: 'minimal'}).every(function (n) { return n.tier === 'minimal'; }),
-     'filterNodes minimal 排除 full 节点');
+emit(filterNodes(data, {tier: 'minimal'}).length === data.nodes.length,
+     'filterNodes minimal 保留全部节点由视图标注不适用');
 emit(filterNodes(data, {tier: 'full'}).length === data.nodes.length,
      'filterNodes full 含全部节点');
+emit(detail.indexOf('<a href="../docs/') !== -1,
+     '证据字段渲染为可点击的相对链接');
 
 var loaded = safeGetState();
 var threw = false;
 try { safeSetState('etcd', '部分'); } catch (e) { threw = true; }
 emit(!threw && safeGetState().etcd === '部分' && Object.keys(loaded).length === 0,
      'localStorage 抛异常时安全读写与内存兜底');
+
+var savedGet = localStorage.getItem;
+localStorage.getItem = function () { return 'null'; };
+var nullOk = true;
+try {
+  var parsedNull = safeGetState();
+  safeSetState('etcd', '部分');
+  nullOk = !!parsedNull && typeof parsedNull === 'object' && safeGetState().etcd === '部分';
+} catch (e) { nullOk = false; }
+localStorage.getItem = savedGet;
+emit(nullOk, 'localStorage 内容异常时安全归一化');
 
 var text = exportChecklist(data, {etcd: '部分'});
 emit(text.indexOf('etcd') !== -1 && text.indexOf('部分') !== -1,

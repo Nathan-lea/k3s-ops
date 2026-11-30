@@ -25,6 +25,14 @@ input[type="search"] { min-width: 180px; cursor: text; }
 .node { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 66px; padding: 8px 10px; }
 .node-name { font-weight: 600; color: #e6edf3; }
 .node-role { color: #8b949e; font-size: 12px; margin-top: 4px; line-height: 1.4; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; }
+.ref-badge, .status-badge { border: 1px solid #30363d; border-radius: 4px; padding: 1px 6px; color: #8b949e; }
+.ref-badge[data-ref="应有"] { color: #79c0ff; border-color: #1f6feb; }
+.status-badge[data-status="已覆盖"] { color: #56d364; border-color: #2ea043; }
+.status-badge[data-status="部分"] { color: #d29922; border-color: #9e6a03; }
+.status-badge[data-status="未覆盖"] { color: #f85149; border-color: #da3633; }
+a { color: #58a6ff; }
+.export-hint { color: #8b949e; font-size: 12px; }
 .network .hub { display: inline-block; padding: 8px 16px; border: 2px solid #1f6feb; border-radius: 999px; margin: 4px 0 12px; font-weight: 600; }
 .edges { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 12px; font-size: 12px; }
 .edges li { border-bottom: 1px solid #21262d; padding: 3px 0; }
@@ -47,7 +55,9 @@ input[type="search"] { min-width: 180px; cursor: text; }
   .toolbar button, .toolbar input, .toolbar select { display: none !important; }
   .toolbar { position: static; border: 0; padding: 0; }
   h1, .node-name, .detail h2, .domain > h3, .stage > h3 { color: #000; }
-  .subtitle, .node-role, .label, .hint, .enums, .empty { color: #444; }
+  .subtitle, .node-role, .label, .hint, .enums, .empty, .badges, .export-hint { color: #444; }
+  .ref-badge, .status-badge { color: #000 !important; border-color: #999; }
+  a { color: #000; text-decoration: underline; }
   .node, .domain, .stage, tr { break-inside: avoid; }
 }
 </style>
@@ -1800,48 +1810,68 @@ function esc(s) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function normalizeState(s) {
+  return (s && typeof s === 'object' && !Array.isArray(s)) ? s : {};
+}
+
 function visibleNodes(data, opts) {
   var o = opts || {};
   var nodes = (data && data.nodes) || [];
   return nodes.filter(function (n) {
     if (o.group && o.group !== 'all' && n.group !== o.group) return false;
-    if (o.tier === 'minimal' && n.tier !== 'minimal') return false;
     if (o.query) {
       var q = String(o.query).toLowerCase();
       if (n.name.toLowerCase().indexOf(q) === -1 &&
           n.id.toLowerCase().indexOf(q) === -1) return false;
     }
+    if (o.gapsOnly) {
+      var s = normalizeState(o.state);
+      var v = s[n.id] || '未评估';
+      if (v === '已覆盖' || v === '不适用') return false;
+    }
     return true;
   });
 }
 
-function nodeCard(n) {
+function nodeCard(n, state, opts) {
+  var o = opts || {};
+  var status = currentStatus(n.id, state);
+  var ref = (o.tier === 'minimal' && n.tier !== 'minimal') ? '不适用' : '应有';
   return '<button type="button" class="node" data-node="' + esc(n.id) + '">' +
     '<span class="node-name">' + esc(n.name) + '</span>' +
-    '<span class="node-role">' + esc(n.role) + '</span></button>';
+    '<span class="node-role">' + esc(n.role) + '</span>' +
+    '<span class="badges"><span class="ref-badge" data-ref="' + esc(ref) +
+    '">参考：' + esc(ref) + '</span><span class="status-badge" data-status="' +
+    esc(status) + '">现状：' + esc(status) + '</span></span></button>';
+}
+
+function cardList(nodes, state, opts) {
+  return nodes.map(function (n) { return nodeCard(n, state, opts); }).join('');
 }
 
 function renderLayered(data, state, opts) {
-  var nodes = visibleNodes(data, opts);
+  var o = opts || {};
+  var nodes = visibleNodes(data, o);
   var groups = (data && data.groups) || [];
   return groups.map(function (g) {
     var own = nodes.filter(function (n) { return n.group === g.id; });
     if (!own.length) return '';
     return '<section class="domain" data-group="' + esc(g.id) + '">' +
       '<h3>' + esc(g.name) + '</h3><div class="cards">' +
-      own.map(nodeCard).join('') + '</div></section>';
+      cardList(own, state, o) + '</div></section>';
   }).join('');
 }
 
 function renderNetwork(data, state, opts) {
-  var nodes = visibleNodes(data, opts);
+  var o = opts || {};
+  var nodes = visibleNodes(data, o);
   var ids = {};
   nodes.forEach(function (n) { ids[n.id] = true; });
   var edges = ((data && data.edges) || []).filter(function (e) {
     return ids[e.from] && ids[e.to];
   });
   return '<div class="network"><div class="hub">集群内核</div>' +
-    '<div class="spokes">' + nodes.map(nodeCard).join('') + '</div>' +
+    '<div class="spokes">' + cardList(nodes, state, o) + '</div>' +
     '<ul class="edges">' + edges.map(function (e) {
       return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
         '</b><span>' + esc(e.to) + '</span></li>';
@@ -1849,25 +1879,25 @@ function renderNetwork(data, state, opts) {
 }
 
 function renderLifecycle(data, state, opts) {
-  var nodes = visibleNodes(data, opts);
+  var o = opts || {};
+  var nodes = visibleNodes(data, o);
   var stages = (data && data.stages) || [];
-  var used = {};
+  var matched = {};
   var sections = stages.map(function (s) {
+    var alias = s.id === 'upgrade' ? ['upgrade', 'governance'] : [s.id];
     var own = nodes.filter(function (n) {
-      if (used[n.id]) return false;
-      if ((n.contexts || []).indexOf(s.id) === -1) return false;
-      used[n.id] = true;
-      return true;
+      return (n.contexts || []).some(function (c) { return alias.indexOf(c) !== -1; });
     });
+    own.forEach(function (n) { matched[n.id] = true; });
     return '<section class="stage" data-stage="' + esc(s.id) + '">' +
       '<h3>' + esc(s.name) + '</h3><div class="cards">' +
-      (own.length ? own.map(nodeCard).join('') : '<p class="empty">无节点</p>') +
+      (own.length ? cardList(own, state, o) : '<p class="empty">无节点</p>') +
       '</div></section>';
   });
-  var rest = nodes.filter(function (n) { return !used[n.id]; });
+  var rest = nodes.filter(function (n) { return !matched[n.id]; });
   if (rest.length) {
     sections.push('<section class="stage" data-stage="other"><h3>其他</h3>' +
-      '<div class="cards">' + rest.map(nodeCard).join('') + '</div></section>');
+      '<div class="cards">' + cardList(rest, state, o) + '</div></section>');
   }
   return sections.join('');
 }
@@ -1882,17 +1912,21 @@ var FIELD_LABELS = {
 var _memoryState = null;
 
 function safeGetState() {
+  var mem = normalizeState(_memoryState);
   try {
-    if (typeof localStorage === 'undefined') return _memoryState || {};
+    if (typeof localStorage === 'undefined') return mem;
     var raw = localStorage.getItem(STATE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return mem;
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return mem;
+    return parsed;
   } catch (e) {
-    return _memoryState || {};
+    return mem;
   }
 }
 
 function safeSetState(id, status) {
-  var s = safeGetState();
+  var s = normalizeState(safeGetState());
   s[id] = status;
   _memoryState = s;
   try {
@@ -1904,28 +1938,27 @@ function safeSetState(id, status) {
 }
 
 function currentStatus(id, state) {
-  var s = state || safeGetState();
+  var s = normalizeState(state || safeGetState());
   return s[id] || '未评估';
 }
 
 function filterNodes(data, opts) {
-  var o = opts || {};
-  var nodes = visibleNodes(data, o);
-  if (o.gapsOnly) {
-    var s = o.state || safeGetState();
-    nodes = nodes.filter(function (n) {
-      var v = s[n.id] || '未评估';
-      return v === '未评估' || v === '未覆盖' || v === '部分';
-    });
-  }
-  return nodes;
+  return visibleNodes(data, opts);
+}
+
+function evidenceHtml(v) {
+  if (!v || v === '待补') return '待补';
+  var text = String(v);
+  var href = text.charAt(0) === '/' ? text : '../' + text;
+  return '<a href="' + esc(href) + '">' + esc(text) + '</a>';
 }
 
 function renderDetail(node, state) {
   if (!node) return '<p>待补</p>';
-  var s = state || safeGetState();
+  var s = normalizeState(state || safeGetState());
   var fields = Object.keys(FIELD_LABELS).map(function (k) {
-    return '<dt>' + FIELD_LABELS[k] + '</dt><dd>' + esc(node[k] || '待补') + '</dd>';
+    var value = k === 'evidence' ? evidenceHtml(node[k]) : esc(node[k] || '待补');
+    return '<dt>' + FIELD_LABELS[k] + '</dt><dd>' + value + '</dd>';
   }).join('');
   var opts = STATUS_VALUES.map(function (v) {
     return '<option value="' + esc(v) + '"' +
@@ -1938,7 +1971,7 @@ function renderDetail(node, state) {
 }
 
 function renderChecklist(data, state, opts) {
-  var s = state || safeGetState();
+  var s = normalizeState(state || safeGetState());
   var o = Object.assign({}, opts || {}, {state: s});
   var nodes = filterNodes(data, o);
   var head = STATUS_VALUES.map(function (v) {
@@ -1958,7 +1991,7 @@ function renderChecklist(data, state, opts) {
 }
 
 function exportChecklist(data, state) {
-  var s = state || safeGetState();
+  var s = normalizeState(state || safeGetState());
   return (data.nodes || []).map(function (n) {
     return n.id + '\t' + n.name + '\t' + currentStatus(n.id, s);
   }).join('\n');
@@ -2076,11 +2109,27 @@ function exportChecklist(data, state) {
         render();
       }
       if (action === 'export') {
+        var text = exportChecklist(data, state);
         var out = document.createElement('pre');
         out.className = 'export';
-        out.textContent = exportChecklist(data, state);
+        out.textContent = text;
         app.appendChild(out);
-        try { out.focus(); document.execCommand('copy'); } catch (e) { /* 手动复制 */ }
+        var copied = false;
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { copied = false; }
+        var hint = document.createElement('p');
+        hint.className = 'export-hint';
+        hint.textContent = copied ? '已复制；若剪贴板未生效，请手动选择下方文本'
+                                  : '复制失败，请手动选择下方文本';
+        app.appendChild(hint);
       }
     }
   });
