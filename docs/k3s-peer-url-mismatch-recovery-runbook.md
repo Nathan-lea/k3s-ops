@@ -1,7 +1,9 @@
 # Peer URL mismatch 人工恢复 Runbook（单 server embedded etcd）
 
-> 状态：已在仓库外隔离沙箱按本步骤演练，证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。  
-> 日期：2026-11-30  
+> 状态：S1/S2 判定与禁止项有隔离证据；**S2 恢复步骤尚未实证**（2026-11-30 负例未复现，按设计 §6 STOP），证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
+>
+> 日期：2026-11-30
+>
 > 适用：本仓库单 server / embedded etcd 拓扑；多 server / HA 不适用（见「边界」）。
 
 ## 适用范围与证据来源
@@ -23,21 +25,25 @@ sudo k3s server --cluster-reset --cluster-reset-restore-path=<snapshot-path>
 | S1 快照层不一致 | 快照 db 内的成员 peer URL 与恢复目标 `restore_node_ip` 不符（典型：`https://10.0.2.15:2380` vs `https://192.168.56.10:2380`） | `k3s-restore.yml` preflight fail-fast；或本地 `grep -aoE 'https://[0-9.]+:2380' <snapshot> \| sort -u` 出现非期望 IP | **STOP 自动化**。不改快照 db；只有隔离 lab 确认身份/IP 可安全对齐才重跑，否则走应用层备份重建。 |
 | S2 引导参数漂移 | 快照内容正确、preflight 通过，但 `cluster-reset` 未携带节点引导参数；启动后日志 `this server is a not a member of the etcd cluster. Found [...] = https://<NAT-IP>:2380, expect: [...] = https://<node-ip>:2380`，`/readyz` 非 `ok` | 目标 `journalctl -u k3s` / `/readyz` | 按下面「S2 恢复步骤」处理。 |
 
-注意本项目的参数来源：`/etc/systemd/system/k3s.service` 只有 `--config /etc/rancher/k3s/config.yaml`，没有 `--node-ip` 等 CLI 参数；`config.yaml.j2` 也不配置 `flannel-iface`（首节点没有 `token:`）。因此 `ansible/playbooks/k3s-restore.yml` 中从 service 文件 awk 提取参数的逻辑在本项目是空转；**不要照抄 service 文件**。引导参数必须读 `config.yaml`，token 读 `/var/lib/rancher/k3s/server/token`（内容不入库）。
+注意本项目的参数来源：`/etc/systemd/system/k3s.service` 只有 `--config /etc/rancher/k3s/config.yaml`，没有 `--node-ip` 等 CLI 参数；`config.yaml.j2` 也不配置 `flannel-iface`（首节点没有 `token:`）。因此 `ansible/playbooks/k3s-restore.yml` 中从 service 文件 awk 提取参数的逻辑在本项目是空转；**不要照抄 service 文件**。引导参数必须读 `config.yaml`。
+
+token 来源以**快照所属集群的 token**为准：优先读目标 `config.yaml` 的 `token:`，或用灾前从源 `/var/lib/rancher/k3s/server/token` 捕获的副本（内容不入库）。演练发现：目标 fresh etcd 重建后 `/var/lib/rancher/k3s/server/token` 可能被 k3s 改写为另一个值，把它当唯一凭据会让恢复因 token 不一致失败。
+
+负例复现注意：隔离演练中 k3s 即使未传 `--config` 仍会读取默认 `/etc/rancher/k3s/config.yaml`（node-name / node-ip 均来自该文件）。因此“裸 `cluster-reset` 必然产生 NAT peer URL”不是通用前提；若裸命令后 `/readyz=ok`，按 STOP 规则记录，不要强行制造失败。
 
 ## S2 恢复步骤
 
-1. **读参数**：在目标上读出 `node-ip`、`advertise-address`（来自 `/etc/rancher/k3s/config.yaml`）与 server token（来自 `/var/lib/rancher/k3s/server/token`，仅用于本次命令，不写入任何入库文档）。没有配置 `flannel-iface` 就不要臆造该参数。
+1. **读参数**：在目标上读出 `node-ip`、`advertise-address`（来自 `/etc/rancher/k3s/config.yaml`）与快照所属集群的 token（优先 `config.yaml` 的 `token:`，或灾前捕获的源 token 副本；仅用于本次命令，不写入任何入库文档）。不要把可能被 k3s 改写的 `/var/lib/rancher/k3s/server/token` 当作唯一凭据。没有配置 `flannel-iface` 就不要臆造该参数。
 2. **保留现场**：`sudo systemctl stop k3s`；把当前 `/var/lib/rancher/k3s/server/db/etcd` 改名为唯一的 `etcd.bak.peerurl-failed-<epoch>`，记录 journal 中的 `Found ... expect ...` 片段；不要在未备份 db 的情况下重试。
 3. **从同一快照重做恢复**：用原快照执行权威命令，显式带上第 1 步的参数：
 
    ```bash
-   sudo sh -c 'TOKEN=$(cat /var/lib/rancher/k3s/server/token); \
+   sudo sh -c 'TOKEN=$(sudo grep "^token:" /etc/rancher/k3s/config.yaml | cut -d" " -f2); \
      k3s server --cluster-reset --cluster-reset-restore-path=<snapshot-path> \
      --node-ip=<node-ip> --advertise-address=<node-ip> --token="$TOKEN"'
    ```
 
-   `--node-ip` / `--advertise-address` 取第 1 步读到的真实值；不得加绕过守卫的开关。
+   `--node-ip` / `--advertise-address` 取第 1 步读到的真实值；`TOKEN` 取第 1 步认定的快照所属集群 token（无 `token:` 配置时用灾前捕获的源 token 副本）；不得加绕过守卫的开关。
 4. **启动并重拉 kubeconfig**：`sudo systemctl start k3s`；`cluster-reset` 会替换 CA，旧的 kubeconfig 会报 `x509: certificate signed by unknown authority`，必须从目标重新拉取 `/etc/rancher/k3s/k3s.yaml` 并把 `127.0.0.1` 换成节点 IP，再用新 kubeconfig 等 `/readyz` → `ok`。
 5. **条件清理目标 webhook**：快照可能把 Kyverno `failurePolicy=Fail` webhook 带进目标。若读对象报 `failed calling webhook ...` / `no endpoints available`，**仅在目标**按标签删除：
 
@@ -75,6 +81,7 @@ kubectl -n <ns> get cm <after-snapshot>          # NotFound（快照后创建的
 ## 边界
 
 - etcd restore **不回滚 PV 数据**；PV 边界实证见 `docs/backup/isolated-etcd-restore-drill.md`。
+- 2026-11-30 隔离演练的裸 `cluster-reset` 未复现 S2（`/readyz=ok`），因此上面「S2 恢复步骤」**尚未实证**；它仍是依据 R2 样本与跨 minor 彩排的人工方案，详见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
 - 多 server / etcd quorum、成员变更、S1「改 IP 后继续」均未演练；遇到这些情况 STOP 并走应用层备份重建。
 - 演练耗时含排障，不是生产 RTO 基准。
 - 回到上层决策：`docs/k3s-cross-minor-1.30-1.31-runbook.md` §7 C / §8。
