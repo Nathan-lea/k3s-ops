@@ -25,7 +25,598 @@ main { padding: 16px 24px; }
 <main id="app"></main>
 
 <script type="application/json" id="map-data">
-{"groups":[],"nodes":[],"edges":[],"stages":[]}
+{
+  "groups": [
+    {
+      "id": "core-control",
+      "name": "控制面",
+      "type": "core"
+    },
+    {
+      "id": "core-node",
+      "name": "节点面",
+      "type": "core"
+    },
+    {
+      "id": "core-addon",
+      "name": "内置 Addon",
+      "type": "core"
+    },
+    {
+      "id": "core-k3s",
+      "name": "k3s 封装差异",
+      "type": "core"
+    },
+    {
+      "id": "core-harden",
+      "name": "加固面",
+      "type": "core"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "kube-apiserver",
+      "name": "kube-apiserver",
+      "group": "core-control",
+      "role": "集群唯一 API 入口：认证、鉴权、准入、资源版本化，所有组件经它读写状态。",
+      "tools": "kube-apiserver、kubeadm、k3s server、kops",
+      "upstream": "etcd、PKI/CA、OIDC 身份源、前置 LB",
+      "downstream": "所有控制器、kubelet、kubectl、准入 webhook",
+      "advice": "正规军：≥3 副本 + 前置 LB + 审计策略 + 准入链 + 资源配额；默认开启鉴权与 API 优先级公平。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "单副本或 LB 无健康检查；匿名访问未关；--insecure-port 残留。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy",
+        "secure"
+      ]
+    },
+    {
+      "id": "etcd",
+      "name": "etcd",
+      "group": "core-control",
+      "role": "集群唯一事实源，保存全部对象与状态； quorum 决定写入可用性。",
+      "tools": "etcd、k3s embedded etcd、外部 etcd 集群",
+      "upstream": "稳定磁盘 IO、NTP、PKI、节点网络",
+      "downstream": "kube-apiserver、备份恢复、证书轮转",
+      "advice": "3 或 5 成员跨可用区；磁盘 IOPS 与 db size 告警；静态加密；定期快照并异地。",
+      "evidence": "docs/k3s-peer-url-mismatch-recovery-runbook.md",
+      "pitfall": "peer URL 与实际监听地址不一致会让新成员永远起不来；偶数成员反而降低容错。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "recover",
+        "secure"
+      ]
+    },
+    {
+      "id": "kube-scheduler",
+      "name": "kube-scheduler",
+      "group": "core-control",
+      "role": "把未调度 Pod 按资源、亲和、拓扑约束放到合适节点。",
+      "tools": "kube-scheduler、scheduler config、自定义调度器",
+      "upstream": "apiserver、Node 资源与标签、PVC 拓扑",
+      "downstream": "Pod 放置、资源密度、可用区分布",
+      "advice": "多副本 leader election；显式 scheduler policy；关键负载配 PDB 与拓扑分散。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "自定义调度器忘开 leader election；忽略 PVC 拓扑导致跨区挂载失败。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy"
+      ]
+    },
+    {
+      "id": "kube-controller-manager",
+      "name": "kube-controller-manager",
+      "group": "core-control",
+      "role": "内置控制器集合：Deployment/ReplicaSet/Node/ServiceAccount 等 reconcile 循环。",
+      "tools": "kube-controller-manager、k3s server 内置",
+      "upstream": "apiserver、etcd、云 API（部分）",
+      "downstream": "工作负载副本数、节点状态、ServiceAccount token",
+      "advice": "多副本 leader election；按需关闭不需要的 controller；监控 reconcile 延迟。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "与 cloud-controller-manager 职责重叠时会互相抢占节点状态。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy"
+      ]
+    },
+    {
+      "id": "cloud-controller-manager",
+      "name": "cloud-controller-manager",
+      "group": "core-control",
+      "role": "把云厂商 API 映射为 k8s 对象：Node、LB、路由、存储卷。",
+      "tools": "外部 CCM、cloud provider、Workload Identity",
+      "upstream": "云 API 凭证、元数据服务、VPC 网络",
+      "downstream": "Node 生命周期、Service LoadBalancer、PV 动态供给",
+      "advice": "用外部 CCM 并用短期凭证/Workload Identity；凭证轮换；跨区 LB 健康检查。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "长期 static key 泄露；in-tree provider 已废弃仍在使用。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy",
+        "secure"
+      ]
+    },
+    {
+      "id": "apiserver-ha",
+      "name": "控制面 HA / 前置 LB",
+      "group": "core-control",
+      "role": "把多个 apiserver 收敛为稳定入口，是控制面高可用的前提。",
+      "tools": "HAProxy、keepalived、云 LB、VIP、DNS",
+      "upstream": "PKI、DNS、多副本 apiserver",
+      "downstream": "kubectl、kubelet、控制器、用户入口",
+      "advice": "至少 3 副本跨区，LB 带被动健康检查，证书 SAN 覆盖 VIP，客户端 kubeconfig 指向 LB。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "LB 只做四层转发但 TLS termination 错位；证书 SAN 漏 VIP 导致客户端校验失败。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy",
+        "recover"
+      ]
+    },
+    {
+      "id": "kubelet",
+      "name": "kubelet",
+      "group": "core-node",
+      "role": "节点代理：向 apiserver 注册节点、拉起 Pod、上报状态与指标。",
+      "tools": "kubelet、systemd、TLS bootstrap",
+      "upstream": "containerd/CRI、CNI、OS 内核",
+      "downstream": "Pod 运行状态、节点 Ready、cAdvisor 指标",
+      "advice": "关闭只读端口、启用 TLS bootstrap 与节点授权、`protect-kernel-defaults`；节点镜像不可变。",
+      "evidence": "docs/kube-bench/k3s-cis-1.7-section1-manual-review.md",
+      "pitfall": "内核参数默认值被静默改写；只读端口 10255 暴露在公网。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure"
+      ]
+    },
+    {
+      "id": "containerd-cri",
+      "name": "containerd / CRI",
+      "group": "core-node",
+      "role": "容器运行时：拉取镜像、管理 sandbox 与容器生命周期。",
+      "tools": "containerd、CRI-O、nerdctl、ctr",
+      "upstream": "OS 内核、镜像仓库、CA 证书",
+      "downstream": "kubelet、容器网络与存储挂载",
+      "advice": "锁定运行时版本、配置镜像加速与 insecure 白名单审计、开启 runtime 审计。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "镜像仓库不可达导致 ErrImagePull；私有仓库证书未分发到节点。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy"
+      ]
+    },
+    {
+      "id": "cni-kubeproxy",
+      "name": "CNI / kube-proxy",
+      "group": "core-node",
+      "role": "实现 Pod 网络、Service 转发与东西向策略执行点。",
+      "tools": "flannel、Calico、Cilium、kube-proxy",
+      "upstream": "内核网络栈、CNI 插件、IPAM",
+      "downstream": "Pod 互通、Service ClusterIP、NetworkPolicy",
+      "advice": "生产选支持 NetworkPolicy 的 CNI；大规模用 eBPF dataplane；kube-proxy 模式显式选择。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "k3s 默认 flannel 不执行 NetworkPolicy，策略写了也不生效。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy",
+        "secure"
+      ]
+    },
+    {
+      "id": "os-kernel",
+      "name": "OS / 内核",
+      "group": "core-node",
+      "role": "承载 kubelet 与容器运行时的底座：cgroup、命名空间、时间同步、内核参数。",
+      "tools": "Ubuntu 22.04、cgroup v2、systemd、chrony",
+      "upstream": "硬件/虚拟化、镜像仓库、补丁源",
+      "downstream": "kubelet、containerd、证书有效期校验",
+      "advice": "统一节点镜像、NTP 强制开启、sysctl 基线、内核补丁 SLA、不可变根文件系统。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "时间漂移导致 TLS 证书被判为未生效或已过期；cgroup v1/v2 混用。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure"
+      ]
+    },
+    {
+      "id": "coredns",
+      "name": "CoreDNS",
+      "group": "core-addon",
+      "role": "集群 DNS：Service 名称解析、Pod 主机名、上游转发。",
+      "tools": "CoreDNS、NodeLocal DNSCache",
+      "upstream": "apiserver、/etc/resolv.conf、上游 DNS",
+      "downstream": "所有服务的名字解析、Service 发现",
+      "advice": "≥2 副本 + 反亲和 + PodDisruptionBudget；配置上游 DNS 与缓存；监控解析延迟与 NXDOMAIN 比例。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "单副本被驱逐会让全集群解析瘫痪；上游 DNS 循环依赖。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "observe"
+      ]
+    },
+    {
+      "id": "metrics-server",
+      "name": "metrics-server",
+      "group": "core-addon",
+      "role": "采集 kubelet 资源指标，供 HPA、调度与 kubectl top 使用。",
+      "tools": "metrics-server、kubelet cAdvisor",
+      "upstream": "kubelet 只读指标端点、apiserver",
+      "downstream": "HPA、调度决策、容量告警",
+      "advice": "多副本、开启 TLS、设置 --kubelet-preferred-address-types；接入长期指标后端做历史趋势。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "指标缺失导致 HPA 静默不扩缩容；只存当前值无法回溯容量。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "observe"
+      ]
+    },
+    {
+      "id": "ingress-gateway",
+      "name": "Ingress / Gateway 入口",
+      "group": "core-addon",
+      "role": "把外部 HTTP(S) 流量按 host/path 路由到集群 Service，是统一入口。",
+      "tools": "nginx-ingress、Gateway API、NGINX Gateway Fabric、cert-manager",
+      "upstream": "NodePort/LB、DNS、TLS 证书、WAF",
+      "downstream": "对外暴露的全部业务、mTLS、限流与审计",
+      "advice": "控制器双副本跨节点、TLS 终止、默认拒绝、WAF/限流、证书自动续期；与 LB 端口统一规划。",
+      "evidence": "docs/ingress-80-443-exposure.md",
+      "pitfall": "和 k3s ServiceLB 抢 30080/30444；单副本控制器成为全站单点。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "expose",
+        "network",
+        "secure"
+      ]
+    },
+    {
+      "id": "csi-storage",
+      "name": "CSI / 存储",
+      "group": "core-addon",
+      "role": "把块/文件/对象存储接入 Pod，负责动态供给、快照、扩容。",
+      "tools": "local-path、NFS CSI、云盘 CSI、Velero",
+      "upstream": "存储后端、节点挂载能力、KMS",
+      "downstream": "StatefulSet、数据库、备份快照",
+      "advice": "生产用支持快照与多节点迁移的 CSI；加密卷；存储容量与 IOPS 告警；定期恢复演练。",
+      "evidence": "docs/storage/nfs-rwx-demo-evidence.md",
+      "pitfall": "local-path 数据绑死节点，节点故障后 PVC 无法重新挂载。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "recover"
+      ]
+    },
+    {
+      "id": "cert-manager",
+      "name": "cert-manager / TLS 证书",
+      "group": "core-addon",
+      "role": "自动化证书签发与续期，供 Ingress、webhook、mTLS 使用。",
+      "tools": "cert-manager、ACME、内部 CA、k3s certificate rotate",
+      "upstream": "CA/ACME、DNS01 挑战、Secret 存储",
+      "downstream": "Ingress TLS、准入 webhook、mTLS",
+      "advice": "Controller webhook 多副本跨节点；证书过期告警；CA 离线保管；轮换演练。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "证书过期或 webhook 单点失效会让集群写入被拦（fail-closed）。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secret",
+        "secure"
+      ]
+    },
+    {
+      "id": "k3s-server-agent",
+      "name": "server / agent 角色分工",
+      "group": "core-k3s",
+      "role": "k3s 把控制面与工作节点简化为 server/agent 两种角色。",
+      "tools": "k3s server、k3s agent",
+      "upstream": "OS、systemd、安装脚本",
+      "downstream": "整个集群的拓扑与 HA 能力",
+      "advice": "server ≥3 做 etcd quorum；agent 保持无状态可替换；节点加入纳管。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "单 server 生产使用；server 上跑业务导致升级互相影响。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "build"
+      ]
+    },
+    {
+      "id": "k3s-datastore",
+      "name": "嵌入式 etcd vs SQLite",
+      "group": "core-k3s",
+      "role": "k3s 默认 SQLite，仅适合单节点；`--cluster-init` 切嵌入式 etcd 支持 HA。",
+      "tools": "k3s --cluster-init、外部 etcd、SQLite",
+      "upstream": "server 数量、磁盘 IO、etcd 参数",
+      "downstream": "控制面一致性与 HA 上限",
+      "advice": "生产一律 etcd（3/5 成员）或外部 etcd，显式关闭 SQLite；db size 与 quorum 告警。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "SQLite 多 server 不共享状态；把 demo 配置直接搬进生产。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "build",
+        "recover"
+      ]
+    },
+    {
+      "id": "k3s-defaults",
+      "name": "默认 containerd + flannel",
+      "group": "core-k3s",
+      "role": "k3s 开箱即用的运行时与 CNI 组合，便于快速起步但能力有限。",
+      "tools": "containerd、flannel、k3s install flags",
+      "upstream": "k3s 版本、OS 网络",
+      "downstream": "Pod 网络、策略能力、镜像拉取",
+      "advice": "按需求显式替换 CNI（Calico/Cilium）与运行时配置，记录安装参数到 Git。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "默认 flannel 无 NetworkPolicy；安装参数散落在 shell 历史无法复现。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "build"
+      ]
+    },
+    {
+      "id": "k3s-addon-swap",
+      "name": "默认 Traefik / ServiceLB 替换",
+      "group": "core-k3s",
+      "role": "k3s 默认自带 Traefik 与 ServiceLB，生产通常替换为统一入口与 LB 方案。",
+      "tools": "disable traefik/servicelb、nginx-ingress、MetalLB、云 LB",
+      "upstream": "k3s install flags、端口规划",
+      "downstream": "外部访问入口与端口分配",
+      "advice": "关闭内置组件，统一 NodePort + Ingress；KVM 用 MetalLB，公有云用云 LB，三者不可并存。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "ServiceLB 与 30080/30444 抢端口；两套入口同时存在导致 routing 不一致。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "expose",
+        "network"
+      ]
+    },
+    {
+      "id": "k3s-localpath-helm",
+      "name": "local-path + helm controller",
+      "group": "core-k3s",
+      "role": "k3s 内置本地 PV provisioner 与 HelmChart CRD，方便 demo 但不适合生产持久化。",
+      "tools": "local-path-provisioner、helm controller、HelmChart CRD",
+      "upstream": "节点本地磁盘、Helm chart 源",
+      "downstream": "应用部署与 PVC 生命周期",
+      "advice": "生产替换为正式 CSI 与 GitOps（ArgoCD/Flux），禁用 helm controller 自动安装。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "local-path 的 PVC 绑死节点；HelmChart CRD 让变更绕过 Git 审计。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "deploy"
+      ]
+    },
+    {
+      "id": "k3s-bootstrap",
+      "name": "token / config.yaml / systemd",
+      "group": "core-k3s",
+      "role": "k3s 节点引导机制：token 认证、config.yaml 参数、systemd 服务管理。",
+      "tools": "k3s token、config.yaml、systemd、安装脚本",
+      "upstream": "CA 证书、token、配置仓库",
+      "downstream": "节点加入、升级参数、可复现性",
+      "advice": "config.yaml 全部入库；token 走密钥管理并轮换；加入操作纳入审批与审计。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "token 明文进 Git；节点靠手工命令加入无法复现。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "build",
+        "secret"
+      ]
+    },
+    {
+      "id": "k3s-maintenance",
+      "name": "快照 / 证书轮转 / 升级",
+      "group": "core-k3s",
+      "role": "k3s 运维生命周期：etcd snapshot、certificate rotate、逐节点二进制升级。",
+      "tools": "k3s etcd-snapshot、k3s certificate rotate、升级 wrapper",
+      "upstream": "备份存储、CA、版本兼容矩阵",
+      "downstream": "升级成功率、恢复能力、证书有效期",
+      "advice": "定时快照 + 异地 + 恢复演练；证书过期前轮转；跨 minor 先在隔离环境演练并明确 NO-GO 条件。",
+      "evidence": "docs/k3s-cross-minor-1.30-1.31-runbook.md",
+      "pitfall": "跨 minor 不演练直接升；快照只留本地节点，节点丢失即全丢。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "recover",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "rbac",
+      "name": "RBAC 最小权限",
+      "group": "core-harden",
+      "role": "决定谁可以对哪些资源做哪些操作，是 API 层的第一道授权闸。",
+      "tools": "Role/ClusterRole、RoleBinding、kubectl auth can-i",
+      "upstream": "OIDC/SSO、ServiceAccount、身份源",
+      "downstream": "所有 API 访问、CI 凭证、用户权限",
+      "advice": "默认最小权限、禁通配 cluster-admin、定期 `auth can-i --list` 审计、短期 token。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "CI ServiceAccount 拿到 cluster-admin；长期 token 泄露无法快速吊销。",
+      "tier": "minimal",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "identity"
+      ]
+    },
+    {
+      "id": "admission-pss",
+      "name": "准入控制 / Pod Security Standards",
+      "group": "core-harden",
+      "role": "在对象持久化前拦截不合规配置（privileged、root、hostPath 等）。",
+      "tools": "Kyverno、Gatekeeper、Pod Security Admission",
+      "upstream": "apiserver、webhook 证书、控制器副本",
+      "downstream": "工作负载安全基线、写入可用性",
+      "advice": "先 audit/warn 再 enforce；webhook 多副本跨节点；上线前做 fail-closed 逃逸演练。",
+      "evidence": "docs/k3s-kyverno-fail-closed-escape-evidence.md",
+      "pitfall": "webhook 全在单节点且 failurePolicy=Fail，节点不可用会拦死写入而不是放行。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "governance"
+      ]
+    },
+    {
+      "id": "audit-log",
+      "name": "审计日志",
+      "group": "core-harden",
+      "role": "记录谁在何时对 API 做了什么，是追溯与合规的基础。",
+      "tools": "apiserver audit policy、Loki、SIEM",
+      "upstream": "apiserver、日志后端、时钟同步",
+      "downstream": "安全事件调查、合规证明、异常告警",
+      "advice": "分级 audit policy；集中留存不可篡改；对敏感资源访问与失败请求设告警。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "只写本地文件无集中留存；审计策略过粗产生海量噪声。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "observe",
+        "governance"
+      ]
+    },
+    {
+      "id": "encryption-at-rest",
+      "name": "Secret / etcd 静态加密",
+      "group": "core-harden",
+      "role": "让 etcd 中的 Secret 不以明文落盘，降低磁盘泄露风险。",
+      "tools": "EncryptionConfiguration、KMS provider、SOPS",
+      "upstream": "KMS、密钥轮转流程、备份",
+      "downstream": "Secret 泄露面、恢复时可解密性",
+      "advice": "启用 KMS provider；定期轮换密钥；验证备份在密钥轮换后仍可恢复。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "只做 aescbc 且密钥与 etcd 同机备份；轮换后旧备份无法解密。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "secret"
+      ]
+    },
+    {
+      "id": "tls-pki",
+      "name": "TLS / PKI / 证书轮转",
+      "group": "core-harden",
+      "role": "为所有组件与客户端提供身份与加密，并控制有效期。",
+      "tools": "cfssl/openssl、cert-manager、k3s certificate rotate",
+      "upstream": "离线 CA、DNS、证书清单",
+      "downstream": "apiserver、kubelet、webhook、客户端",
+      "advice": "CA 离线保管；短有效期 + 自动轮转；证书清单与到期告警；轮转演练。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "CA 私钥与节点备份同放；SAN 漏列导致客户端校验失败。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "secret"
+      ]
+    },
+    {
+      "id": "network-policy",
+      "name": "NetworkPolicy",
+      "group": "core-harden",
+      "role": "控制 Pod 之间及 Pod 与外部的三层流量，实现东西向最小连通。",
+      "tools": "NetworkPolicy、Calico、Cilium",
+      "upstream": "支持策略的 CNI、标签体系",
+      "downstream": "东西向攻击面、横向移动",
+      "advice": "namespace default-deny + 白名单；策略变更走 GitOps；定期连通性验证。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "默认 flannel 不执行策略；标签写错导致策略空转。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "network"
+      ]
+    },
+    {
+      "id": "sandbox",
+      "name": "seccomp / AppArmor / 沙箱",
+      "group": "core-harden",
+      "role": "限制容器内可调用的系统调用与权限，收窄容器逃逸面。",
+      "tools": "seccomp profile、AppArmor、RuntimeClass、gVisor",
+      "upstream": "容器运行时、内核 LSM、镜像",
+      "downstream": "容器逃逸风险、特权工作负载",
+      "advice": "先用 audit 模式观察再 enforce；禁止 privileged/hostPath；高危负载用强隔离 RuntimeClass。",
+      "evidence": "docs/runtime-security/tetragon-minimal-demo.md",
+      "pitfall": "直接 enforce 打断业务；privileged Pod 未拦截。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure"
+      ]
+    },
+    {
+      "id": "cis-baseline",
+      "name": "CIS 基线 / kube-bench",
+      "group": "core-harden",
+      "role": "用标准化检查项衡量集群配置与基线的差距。",
+      "tools": "kube-bench、CIS Kubernetes/k3s Benchmark",
+      "upstream": "控制面与节点配置、检查结果",
+      "downstream": "加固优先级、合规报告",
+      "advice": "定期扫描 + 逐条 triage + 修复闭环；把基线纳入 CI 与上线门禁。",
+      "evidence": "docs/kube-bench/cis-k3s-audit-2026-11-29.md",
+      "pitfall": "只看总分不做 triage；误把 k8s CIS 条目直接套到 k3s。",
+      "tier": "full",
+      "contexts": [
+        "layer0",
+        "core",
+        "secure",
+        "governance"
+      ]
+    }
+  ],
+  "edges": [],
+  "stages": []
+}
 </script>
 <script id="map-logic">
 /* 纯函数区：不访问 DOM，供测试直接执行 */
