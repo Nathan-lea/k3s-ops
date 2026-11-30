@@ -15,8 +15,8 @@
 | `docs/k3s-upgrade-rollback-rehearsal-evidence.md` | R1/R3 隔离实操证据 |
 | `docs/k3s-upgrade-r4-restore-wrapper-evidence.md` | R4 restore 封装危险成功修复 + 受控 restore PASS |
 | `docs/k3s-upgrade-r2-rollback-boundary-evidence.md` | R2 边界：二进制回退!=状态回滚；peer URL mismatch 启动循环 |
-| `docs/k3s-peer-url-mismatch-recovery-runbook.md` | S1/S2 判定、S2 人工恢复步骤与禁止项（S2 步骤尚未实证） |
-| `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` | 隔离演练证据：S2 负例未复现、设计 §6 STOP、AC 判定 |
+| `docs/k3s-peer-url-mismatch-recovery-runbook.md` | S1/S2 判定、S2 人工恢复步骤与禁止项（单 server S2 恢复已实证；S1 未演练） |
+| `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` | 隔离演练证据：第一轮裸 reset 未复现 + 设计 §6 STOP；变体演练 S2 复现与恢复 PASS、AC 判定 |
 
 ## 1. NO-GO 门禁（任一命中即停止）
 
@@ -202,13 +202,13 @@ ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook -i <inventory> \
 - 恢复后对象状态不符合预期，或 PV/应用语义损坏。
 - 多 server/agent 拓扑下成员关系异常。
 
-处理：仅在隔离环境演练过的单节点人工 runbook 下操作；必要时重建节点并恢复应用层备份。peer URL mismatch 的 S1/S2 判定与恢复步骤见 `docs/k3s-peer-url-mismatch-recovery-runbook.md`，隔离演练证据（S2 未复现、恢复步骤未实证）见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
+处理：仅在隔离环境演练过的单节点人工 runbook 下操作；必要时重建节点并恢复应用层备份。peer URL mismatch 的 S1/S2 判定与恢复步骤见 `docs/k3s-peer-url-mismatch-recovery-runbook.md`，隔离演练证据（单 server S2 复现与恢复 PASS、S1 未演练）见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
 
 ## 8. 禁止项
 
 - 不在未快照/未验收/未演练情况下跨 minor。
 - 不把二进制回退当作对象状态回滚。
-- 不在 peer URL mismatch 时加 `-p` 直接硬跑，除非已在相同拓扑隔离演练并有人工回收方案；`-p` 禁止项与 S2 人工恢复步骤见 `docs/k3s-peer-url-mismatch-recovery-runbook.md`（S2 步骤尚未实证，见同目录演练证据）。
+- 不在 peer URL mismatch 时加 `-p` 直接硬跑，除非已在相同拓扑隔离演练并有人工回收方案；`-p` 禁止项与 S2 人工恢复步骤见 `docs/k3s-peer-url-mismatch-recovery-runbook.md`（单 server S2 已实证，见同目录演练证据；多 server / S1 不适用）。
 - 不假设 etcd restore 会回滚 PV 数据。
 - 不跳过 ingress-nginx blocker 直接进 1.31 实际窗口。
 

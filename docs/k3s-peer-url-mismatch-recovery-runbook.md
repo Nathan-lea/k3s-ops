@@ -1,6 +1,6 @@
 # Peer URL mismatch 人工恢复 Runbook（单 server embedded etcd）
 
-> 状态：S1/S2 判定与禁止项有隔离证据；**S2 恢复步骤尚未实证**（2026-11-30 负例未复现，按设计 §6 STOP），证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
+> 状态：S1/S2 判定与禁止项有隔离证据；**S2 恢复路径已在变体演练中实证**（2026-11-30 中和目标 config.yaml 复现 NAT peer URL + token 不一致，显式参数恢复 `/readyz=ok`；第一轮裸 reset 未复现并按设计 §6 STOP）。证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
 >
 > 日期：2026-11-30
 >
@@ -81,7 +81,7 @@ kubectl -n <ns> get cm <after-snapshot>          # NotFound（快照后创建的
 ## 边界
 
 - etcd restore **不回滚 PV 数据**；PV 边界实证见 `docs/backup/isolated-etcd-restore-drill.md`。
-- 2026-11-30 隔离演练的裸 `cluster-reset` 未复现 S2（`/readyz=ok`），因此上面「S2 恢复步骤」**尚未实证**；它仍是依据 R2 样本与跨 minor 彩排的人工方案，详见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
+- 2026-11-30 第一轮裸 `cluster-reset` 未复现 S2（`/readyz=ok`），按设计 §6 STOP；随后变体演练临时中和目标 config.yaml，复现 NAT peer URL + token 不一致，并按上面「S2 恢复步骤」恢复成功（`/readyz=ok`、peer URL 归位、marker 回到 T0）。因此**单 server 的 S2 路径已实证，S1 与多 server 仍未演练**；详见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` §4 与 §8。
 - 多 server / etcd quorum、成员变更、S1「改 IP 后继续」均未演练；遇到这些情况 STOP 并走应用层备份重建。
 - 演练耗时含排障，不是生产 RTO 基准。
 - 回到上层决策：`docs/k3s-cross-minor-1.30-1.31-runbook.md` §7 C / §8。
