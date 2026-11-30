@@ -51,6 +51,66 @@ main { padding: 16px 24px; }
       "id": "core-harden",
       "name": "加固面",
       "type": "core"
+    },
+    {
+      "id": "ext-infra",
+      "name": "基础设施",
+      "type": "ext"
+    },
+    {
+      "id": "ext-supply",
+      "name": "供应与配置管理",
+      "type": "ext"
+    },
+    {
+      "id": "ext-fleet",
+      "name": "多集群与容量",
+      "type": "ext"
+    },
+    {
+      "id": "ext-network",
+      "name": "流量入口与网络",
+      "type": "ext"
+    },
+    {
+      "id": "ext-identity",
+      "name": "身份与权限",
+      "type": "ext"
+    },
+    {
+      "id": "ext-governance",
+      "name": "安全治理",
+      "type": "ext"
+    },
+    {
+      "id": "ext-supplychain",
+      "name": "供应链与运行时安全",
+      "type": "ext"
+    },
+    {
+      "id": "ext-secret",
+      "name": "密钥与机密",
+      "type": "ext"
+    },
+    {
+      "id": "ext-observability",
+      "name": "可观测性",
+      "type": "ext"
+    },
+    {
+      "id": "ext-resilience",
+      "name": "数据保护与韧性",
+      "type": "ext"
+    },
+    {
+      "id": "ext-delivery",
+      "name": "交付与变更",
+      "type": "ext"
+    },
+    {
+      "id": "ext-org",
+      "name": "组织与流程",
+      "type": "ext"
     }
   ],
   "nodes": [
@@ -612,10 +672,1089 @@ main { padding: 16px 24px; }
         "secure",
         "governance"
       ]
+    },
+    {
+      "id": "idc-cloud",
+      "name": "机房 / 云",
+      "group": "ext-infra",
+      "role": "提供计算、网络、存储的物理或云底座。",
+      "tools": "自建机房、公有云、混合云、KVM",
+      "upstream": "预算与合规要求",
+      "downstream": "所有集群组件",
+      "advice": "多可用区、冗余电力与网络、容量规划、区域级灾备。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "单可用区部署让整个控制面同时失电。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "infra",
+        "build"
+      ]
+    },
+    {
+      "id": "physical-network",
+      "name": "网络底座",
+      "group": "ext-infra",
+      "role": "节点间与管理网的物理/逻辑连通。",
+      "tools": "ToR/核心交换、BGP、VLAN/VXLAN",
+      "upstream": "机房/云网络",
+      "downstream": "Node 互通、入口流量、etcd peer",
+      "advice": "双上联、冗余路由、MTU 全链路一致、独立带外管理网。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "MTU 不一致导致 Pod 网络分片与随机超时。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "infra",
+        "build"
+      ]
+    },
+    {
+      "id": "dns-ntp",
+      "name": "DNS / NTP",
+      "group": "ext-infra",
+      "role": "名称解析与统一时间源。",
+      "tools": "内部 DNS、chrony/NTP",
+      "upstream": "机房/云基础设施",
+      "downstream": "etcd quorum、证书校验、日志时序",
+      "advice": "冗余时间源、DNS 多副本、时钟偏移告警。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "时钟漂移导致 TLS 证书被判无效、日志无法对齐。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "infra",
+        "build",
+        "secure"
+      ]
+    },
+    {
+      "id": "pki-ca",
+      "name": "PKI / CA",
+      "group": "ext-infra",
+      "role": "为所有组件与人员签发身份证书。",
+      "tools": "离线根 CA、中间 CA、Vault PKI",
+      "upstream": "安全策略与 HSM",
+      "downstream": "TLS、mTLS、客户端身份",
+      "advice": "根 CA 离线保管、中间 CA 短有效期、CRL/OCSP 可达。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "CA 私钥放在集群节点上与备份同机。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "infra",
+        "secure",
+        "secret"
+      ]
+    },
+    {
+      "id": "terraform-iac",
+      "name": "基础设施即代码",
+      "group": "ext-supply",
+      "role": "以代码声明并重复创建基础设施。",
+      "tools": "Terraform、OpenTofu",
+      "upstream": "云 API、代码仓库",
+      "downstream": "VM、网络、LB、存储",
+      "advice": "远端 state + 锁、计划审计、drift 检测、模块版本固定。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "本地 state 丢失后无法安全销毁或变更资源。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supply",
+        "build"
+      ]
+    },
+    {
+      "id": "ansible-config",
+      "name": "配置管理",
+      "group": "ext-supply",
+      "role": "把节点配置收敛为可重复执行的剧本。",
+      "tools": "Ansible、cloud-init",
+      "upstream": "IaC 输出、配置仓库",
+      "downstream": "OS、kubelet、containerd 参数",
+      "advice": "幂等执行、角色版本固定、变更审计与回滚路径。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "手工改动未回写剧本，下次重装配置漂移。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supply",
+        "build"
+      ]
+    },
+    {
+      "id": "os-image",
+      "name": "节点黄金镜像",
+      "group": "ext-supply",
+      "role": "预装并加固的节点基础镜像。",
+      "tools": "Packer、不可变 OS、镜像签名",
+      "upstream": "配置管理、补丁源",
+      "downstream": "kubelet、containerd、OS 内核",
+      "advice": "统一镜像、自动补丁流水线、镜像签名与启动校验。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "节点各自手工维护形成 snowflake，无法批量替换。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supply",
+        "build",
+        "secure"
+      ]
+    },
+    {
+      "id": "fleet-management",
+      "name": "多集群舰队",
+      "group": "ext-fleet",
+      "role": "统一管理多套集群的配置与分发。",
+      "tools": "Rancher Fleet、ArgoCD、Cluster API",
+      "upstream": "Git、身份源",
+      "downstream": "各集群的配置基线",
+      "advice": "集群清单单一来源、环境分级、变更按批次下发。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "各集群配置手工同步导致长期漂移。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "fleet",
+        "build",
+        "deploy"
+      ]
+    },
+    {
+      "id": "upgrade-batches",
+      "name": "升级批次",
+      "group": "ext-fleet",
+      "role": "把集群升级拆成可回滚的分批窗口。",
+      "tools": "分批升级、canary 集群、兼容矩阵",
+      "upstream": "版本策略、测试结果",
+      "downstream": "各集群版本一致性",
+      "advice": "先隔离 lab 再 canary 再全量；明确 NO-GO 条件与回滚阈值。",
+      "evidence": "docs/k3s-upgrade-compatibility-matrix.md",
+      "pitfall": "跨 minor 直接全量升级，回滚无验证路径。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "fleet",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "quota-capacity",
+      "name": "配额与容量",
+      "group": "ext-fleet",
+      "role": "约束并预测集群资源使用。",
+      "tools": "ResourceQuota、LimitRange、HPA/VPA",
+      "upstream": "业务预算、容量模型",
+      "downstream": "调度、成本、稳定性",
+      "advice": "命名空间配额 + 默认 request/limit + 容量预测 + 成本归属。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "无 LimitRange 导致突发负载抢占关键服务。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "fleet",
+        "deploy",
+        "observe"
+      ]
+    },
+    {
+      "id": "external-lb",
+      "name": "外部 LB / DNS",
+      "group": "ext-network",
+      "role": "把外部流量分发到集群入口节点。",
+      "tools": "云 LB、MetalLB、external-dns",
+      "upstream": "云/机房网络",
+      "downstream": "Ingress、Gateway",
+      "advice": "多可用区、健康检查、DNS TTL 与故障转移演练。",
+      "evidence": "docs/ingress-80-443-exposure.md",
+      "pitfall": "LB 与 NodePort 端口规划冲突导致入口不可达。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "network",
+        "expose"
+      ]
+    },
+    {
+      "id": "service-mesh",
+      "name": "服务网格",
+      "group": "ext-network",
+      "role": "接管服务间流量、mTLS 与重试策略。",
+      "tools": "Istio、Linkerd、Cilium mesh",
+      "upstream": "CNI、证书、控制面",
+      "downstream": "服务间通信与遥测",
+      "advice": "渐进引入、mTLS 默认开启、明确超时/重试预算；避免多套 mesh 并存。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "sidecar 资源开销与启动顺序打断业务。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "network",
+        "expose",
+        "secure"
+      ]
+    },
+    {
+      "id": "waf-ddos",
+      "name": "WAF / DDoS 防护",
+      "group": "ext-network",
+      "role": "在边缘过滤恶意流量与突发洪泛。",
+      "tools": "WAF、速率限制、CDN",
+      "upstream": "入口流量",
+      "downstream": "Ingress、业务可用性",
+      "advice": "边缘清洗 + 规则版本化 + 误拦审计与例外流程。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "规则误拦无审计日志，业务故障难定位。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "network",
+        "expose",
+        "secure"
+      ]
+    },
+    {
+      "id": "oidc-sso",
+      "name": "OIDC / SSO",
+      "group": "ext-identity",
+      "role": "为人员提供统一登录与 MFA。",
+      "tools": "Keycloak、Dex、企业 IdP",
+      "upstream": "企业目录",
+      "downstream": "apiserver、Rancher、GitLab",
+      "advice": "MFA 强制、组映射最小权限、短期令牌与离职回收。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "用户离职账号未回收仍可访问集群。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "identity",
+        "secure"
+      ]
+    },
+    {
+      "id": "serviceaccount-token",
+      "name": "ServiceAccount token",
+      "group": "ext-identity",
+      "role": "为工作负载与 CI 提供机器身份。",
+      "tools": "BoundServiceAccountToken、TokenRequest",
+      "upstream": "apiserver、身份策略",
+      "downstream": "CI、工作负载",
+      "advice": "短期 token、禁止自动挂载、按命名空间限定、可快速吊销。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "长期 token 提交到 Git 后泄露难以发现。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "identity",
+        "secure"
+      ]
+    },
+    {
+      "id": "workload-identity",
+      "name": "Workload Identity",
+      "group": "ext-identity",
+      "role": "让 Pod 用短期身份访问云资源。",
+      "tools": "IRSA、Workload Identity Federation、SPIFFE",
+      "upstream": "云 IAM、OIDC",
+      "downstream": "云 API 访问",
+      "advice": "免除长期密钥、限定信任条件、定期轮换绑定。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "信任条件过宽导致任意 Pod 可冒充服务账号。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "identity",
+        "secure"
+      ]
+    },
+    {
+      "id": "policy-as-code",
+      "name": "策略即代码",
+      "group": "ext-governance",
+      "role": "把组织规则写成可版本化的机器策略。",
+      "tools": "Kyverno、Gatekeeper、OPA",
+      "upstream": "合规要求、Git",
+      "downstream": "准入、审计、例外审批",
+      "advice": "策略入库、先 audit 后 enforce、例外有期限与审批。",
+      "evidence": "docs/k3s-kyverno-fail-closed-escape-evidence.md",
+      "pitfall": "直接 enforce 且无逃生路径会拦死写入。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "governance",
+        "secure"
+      ]
+    },
+    {
+      "id": "data-classification",
+      "name": "数据分级",
+      "group": "ext-governance",
+      "role": "按敏感度标注数据并驱动差异化管控。",
+      "tools": "标签体系、策略引擎、DLP",
+      "upstream": "业务分类、法规",
+      "downstream": "备份策略、访问控制、日志留存",
+      "advice": "标签强制化、分级加密与留存策略、定期复核。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "分级只存在文档里，策略无法自动执行。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "governance",
+        "secure"
+      ]
+    },
+    {
+      "id": "compliance-reporting",
+      "name": "合规报告",
+      "group": "ext-governance",
+      "role": "持续产出可审计的合规证据。",
+      "tools": "kube-bench、OpenSCAP、SIEM",
+      "upstream": "基线、审计日志",
+      "downstream": "监管与内部审查",
+      "advice": "证据自动采集、保留期明确、整改项闭环跟踪。",
+      "evidence": "docs/kube-bench/cis-k3s-audit-2026-11-29.md",
+      "pitfall": "报告生成后无人整改，下次扫描同样失败。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "governance",
+        "observe"
+      ]
+    },
+    {
+      "id": "image-registry",
+      "name": "镜像仓库",
+      "group": "ext-supplychain",
+      "role": "集中存放与分发容器镜像。",
+      "tools": "Harbor、ECR、GHCR",
+      "upstream": "CI、镜像同步",
+      "downstream": "containerd、准入验签",
+      "advice": "多副本与跨区复制、不可变 tag、扫描与保留策略。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "单一仓库故障导致全集群 ErrImagePull。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supplychain",
+        "deploy",
+        "secure"
+      ]
+    },
+    {
+      "id": "ci-pipeline",
+      "name": "CI / CD 流水线",
+      "group": "ext-supplychain",
+      "role": "把源码构建成可追溯的镜像与产物。",
+      "tools": "GitLab CI、GitHub Actions、Tekton",
+      "upstream": "代码仓库、凭证",
+      "downstream": "镜像仓库、部署系统",
+      "advice": "最小权限凭证、可复现构建、产物签名、流水线审计。",
+      "evidence": "docs/supply-chain/52-trivy-verifyimages-evidence.md",
+      "pitfall": "CI 凭证长期有效且可写生产集群。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supplychain",
+        "build",
+        "deploy"
+      ]
+    },
+    {
+      "id": "signing-sbom",
+      "name": "签名与 SBOM",
+      "group": "ext-supplychain",
+      "role": "证明产物来源并列出软件成分。",
+      "tools": "cosign、Syft、in-toto",
+      "upstream": "CI、密钥管理",
+      "downstream": "准入验证、漏洞匹配",
+      "advice": "强制验签、SBOM 归档、签名密钥离线保管。",
+      "evidence": "docs/supply-chain/52-trivy-verifyimages-evidence.md",
+      "pitfall": "只签名不验签，供应链防护形同虚设。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supplychain",
+        "secure",
+        "deploy"
+      ]
+    },
+    {
+      "id": "vuln-scan",
+      "name": "漏洞扫描",
+      "group": "ext-supplychain",
+      "role": "发现镜像与依赖中的已知漏洞。",
+      "tools": "Trivy、Grype",
+      "upstream": "镜像、SBOM",
+      "downstream": "修复工单、准入策略",
+      "advice": "构建时与运行时双扫、豁免有期限、修复 SLA 与复扫闭环。",
+      "evidence": "docs/supply-chain/52-trivy-verifyimages-evidence.md",
+      "pitfall": "扫描结果无人跟进，报表长期红灯。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supplychain",
+        "secure"
+      ]
+    },
+    {
+      "id": "runtime-detection",
+      "name": "运行时检测",
+      "group": "ext-supplychain",
+      "role": "检测容器内的异常行为。",
+      "tools": "Falco、Tetragon、eBPF",
+      "upstream": "内核、容器运行时",
+      "downstream": "告警、应急响应",
+      "advice": "覆盖 exec/网络/凭据访问、告警接入值班、规则持续调优。",
+      "evidence": "docs/runtime-security/tetragon-minimal-demo.md",
+      "pitfall": "规则噪声过大导致告警被整体忽略。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "supplychain",
+        "secure",
+        "observe"
+      ]
+    },
+    {
+      "id": "kms",
+      "name": "KMS",
+      "group": "ext-secret",
+      "role": "集中管理加密密钥与轮换。",
+      "tools": "云 KMS、HashiCorp Vault、KMIP",
+      "upstream": "密钥策略、HSM",
+      "downstream": "etcd 加密、Secret、签名",
+      "advice": "密钥轮换、访问审计、BYOK 与备份可解密验证。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "KMS 与集群共用同一套凭证，泄露即全失守。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "secret",
+        "secure"
+      ]
+    },
+    {
+      "id": "vault",
+      "name": "Vault",
+      "group": "ext-secret",
+      "role": "集中签发动态凭证与托管机密。",
+      "tools": "Vault、动态数据库凭证",
+      "upstream": "KMS、身份源",
+      "downstream": "应用、证书、CI",
+      "advice": "HA 集群、unseal 分片分散保管、短期动态凭证。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "单节点 Vault 且 unseal key 集中存放。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "secret",
+        "secure"
+      ]
+    },
+    {
+      "id": "sops-sealed",
+      "name": "SOPS / Sealed Secrets",
+      "group": "ext-secret",
+      "role": "让密文安全存放在 Git 中。",
+      "tools": "SOPS、Sealed Secrets、External Secrets",
+      "upstream": "Git、KMS",
+      "downstream": "应用 Secret",
+      "advice": "Git 只存密文、密钥轮换流程、同步失败告警。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "明文 Secret 被提交进 Git 历史。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "secret",
+        "deploy"
+      ]
+    },
+    {
+      "id": "secret-rotation",
+      "name": "密钥轮转",
+      "group": "ext-secret",
+      "role": "按周期或事件替换证书、token 与 Secret。",
+      "tools": "轮换流水线、External Secrets、cert-manager",
+      "upstream": "KMS、身份源",
+      "downstream": "所有依赖凭证的组件",
+      "advice": "自动轮换 + 到期告警 + 旧凭证失效验证 + 演练。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "轮换后旧凭证仍有效，无法收敛风险。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "secret",
+        "secure",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "prometheus",
+      "name": "指标系统",
+      "group": "ext-observability",
+      "role": "采集并长期保存指标供查询与告警。",
+      "tools": "Prometheus、Thanos、Mimir",
+      "upstream": "metrics-server、Exporter",
+      "downstream": "告警、容量分析",
+      "advice": "HA 双副本、长期存储、基数治理与联邦。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "单实例 Prometheus 无 HA，升级即失去监控。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "observe",
+        "observability"
+      ]
+    },
+    {
+      "id": "loki",
+      "name": "日志系统",
+      "group": "ext-observability",
+      "role": "集中收集容器、系统与审计日志。",
+      "tools": "Loki、ELK",
+      "upstream": "容器 stdout、审计日志",
+      "downstream": "排障、合规取证",
+      "advice": "集中留存、索引策略、保留期与访问控制。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "日志只在节点本地，节点丢失即无法取证。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "observe",
+        "observability"
+      ]
+    },
+    {
+      "id": "tracing",
+      "name": "链路追踪",
+      "group": "ext-observability",
+      "role": "跨服务追踪请求延迟与失败点。",
+      "tools": "Jaeger、Tempo、OpenTelemetry",
+      "upstream": "应用埋点",
+      "downstream": "延迟诊断",
+      "advice": "统一 trace context、合理采样策略、与日志指标关联。",
+      "evidence": "docs/traces/jaeger-minimal-demo.md",
+      "pitfall": "采样率设置过高导致存储成本失控。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "observe",
+        "observability"
+      ]
+    },
+    {
+      "id": "alertmanager",
+      "name": "告警路由",
+      "group": "ext-observability",
+      "role": "把告警分级、去重并路由到责任人。",
+      "tools": "Alertmanager、PagerDuty",
+      "upstream": "指标、日志、检测结果",
+      "downstream": "值班与响应",
+      "advice": "分级路由、静默流程、告警去重与定期演练。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "告警风暴导致真正故障被淹没。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "observe",
+        "observability"
+      ]
+    },
+    {
+      "id": "slo",
+      "name": "SLO / 错误预算",
+      "group": "ext-observability",
+      "role": "把可用性目标转成可执行的发布约束。",
+      "tools": "SLI/SLO 定义、错误预算策略",
+      "upstream": "业务目标、指标",
+      "downstream": "发布决策与容量投入",
+      "advice": "定义 SLI/SLO，错误预算耗尽时冻结非必要发布。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "只有监控没有 SLO，告警无法转化为决策。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "observe",
+        "governance"
+      ]
+    },
+    {
+      "id": "backup-etcd",
+      "name": "etcd / PVC 备份",
+      "group": "ext-resilience",
+      "role": "定期产出可恢复的数据快照。",
+      "tools": "k3s etcd-snapshot、Velero",
+      "upstream": "etcd、PVC、KMS",
+      "downstream": "恢复流程",
+      "advice": "定时快照、异地复制、加密、完整性校验与保留策略。",
+      "evidence": "docs/backup/isolated-etcd-restore-drill.md",
+      "pitfall": "快照只留在被备份节点本地。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "resilience",
+        "recover"
+      ]
+    },
+    {
+      "id": "offsite-dr",
+      "name": "异地灾备",
+      "group": "ext-resilience",
+      "role": "在另一区域保存可切换的备份副本。",
+      "tools": "跨区复制、对象存储版本控制",
+      "upstream": "备份、网络",
+      "downstream": "区域级恢复",
+      "advice": "明确 RPO/RTO、跨区复制与切换演练。",
+      "evidence": "docs/backup/isolated-etcd-restore-drill.md",
+      "pitfall": "备份与生产同区，区域故障一起丢失。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "resilience",
+        "recover"
+      ]
+    },
+    {
+      "id": "restore-drill",
+      "name": "恢复演练",
+      "group": "ext-resilience",
+      "role": "在隔离环境验证备份确实可用。",
+      "tools": "隔离恢复脚本、临时集群",
+      "upstream": "备份、异地副本",
+      "downstream": "恢复能力证明",
+      "advice": "定期全链路恢复，结果记录到仓库；非确定输出标注\"会变\"。",
+      "evidence": "docs/backup/isolated-etcd-restore-drill.md",
+      "pitfall": "备份从不验证，故障时才发现不可用。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "resilience",
+        "recover"
+      ]
+    },
+    {
+      "id": "chaos",
+      "name": "混沌工程",
+      "group": "ext-resilience",
+      "role": "主动注入故障验证系统韧性。",
+      "tools": "Litmus、Chaos Mesh",
+      "upstream": "监控、熔断、值班",
+      "downstream": "韧性缺陷清单",
+      "advice": "限定 blast radius、设置停止条件、演练后复盘并闭环。",
+      "evidence": "docs/k3s-peer-url-mismatch-recovery-drill-evidence.md",
+      "pitfall": "无停止条件直接在生产注入故障。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "resilience",
+        "recover"
+      ]
+    },
+    {
+      "id": "helm-kustomize",
+      "name": "部署打包",
+      "group": "ext-delivery",
+      "role": "把应用配置组织为可复用、可差异化的包。",
+      "tools": "Helm、Kustomize",
+      "upstream": "代码仓库",
+      "downstream": "GitOps 与部署",
+      "advice": "模板版本化、依赖锁定、渲染结果做差异审查。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "Chart 依赖未锁定导致构建不可复现。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "delivery",
+        "deploy"
+      ]
+    },
+    {
+      "id": "argocd",
+      "name": "GitOps 同步",
+      "group": "ext-delivery",
+      "role": "以 Git 为期望状态持续纠偏集群。",
+      "tools": "ArgoCD、Fleet、Flux",
+      "upstream": "Git、身份源",
+      "downstream": "集群实际状态",
+      "advice": "drift 检测、自动同步策略、权限隔离与审计。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "自动同步绕过审批，紧急变更无追溯。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "delivery",
+        "deploy"
+      ]
+    },
+    {
+      "id": "progressive",
+      "name": "渐进发布",
+      "group": "ext-delivery",
+      "role": "用蓝绿/金丝雀降低发布风险。",
+      "tools": "Argo Rollouts、Flagger、蓝绿发布",
+      "upstream": "CI、指标系统",
+      "downstream": "线上流量与回滚",
+      "advice": "指标门禁 + 自动回滚阈值 + 人工确认点。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "没有自动回滚阈值，故障靠人工发现。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "delivery",
+        "deploy"
+      ]
+    },
+    {
+      "id": "change-audit",
+      "name": "变更追溯",
+      "group": "ext-delivery",
+      "role": "让每次变更可追溯到人、提交与审批。",
+      "tools": "Git 审计、变更单、审计日志",
+      "upstream": "交付流程",
+      "downstream": "事故复盘与合规",
+      "advice": "所有变更走 Git + 变更单；紧急变更事后补齐并记录原因。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "紧急变更长期事后补单，追溯链断裂。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "delivery",
+        "deploy",
+        "governance"
+      ]
+    },
+    {
+      "id": "oncall-runbook",
+      "name": "值班与 Runbook",
+      "group": "ext-org",
+      "role": "明确谁响应、按什么步骤恢复。",
+      "tools": "轮值表、Runbook、告警路由",
+      "upstream": "告警、演练结果",
+      "downstream": "MTTR 与知识沉淀",
+      "advice": "Runbook 可执行化、定期演练、交接与版本更新。",
+      "evidence": "docs/k8s-tutorial/00-README.md",
+      "pitfall": "Runbook 长期未更新，按步骤操作反而扩大故障。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "org",
+        "recover"
+      ]
+    },
+    {
+      "id": "sop-training",
+      "name": "SOP 与培训",
+      "group": "ext-org",
+      "role": "通过培训与考核降低人为失误。",
+      "tools": "培训计划、SOP、演练",
+      "upstream": "组织与岗位",
+      "downstream": "操作质量",
+      "advice": "定期培训 + 考核 + 知识库，关键操作双人复核。",
+      "evidence": "docs/architecture.md",
+      "pitfall": "知识集中在单个人，休假即成为单点。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "org",
+        "governance"
+      ]
+    },
+    {
+      "id": "access-review",
+      "name": "权限审批与复核",
+      "group": "ext-org",
+      "role": "定期确认访问权限仍然必要。",
+      "tools": "审批流、季度复核、IAM",
+      "upstream": "组织、身份源",
+      "downstream": "RBAC 与云权限",
+      "advice": "最小权限、离职即时回收、复核留痕。",
+      "evidence": "docs/security-review.md",
+      "pitfall": "共享账号导致操作无法归属到人。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "org",
+        "secure",
+        "governance"
+      ]
+    },
+    {
+      "id": "finops",
+      "name": "FinOps",
+      "group": "ext-org",
+      "role": "把云与集群成本纳入日常运营。",
+      "tools": "成本分析、标签、预算告警",
+      "upstream": "云账单、集群指标",
+      "downstream": "配额与架构决策",
+      "advice": "成本归属标签、闲置资源清理、预算告警与优化闭环。",
+      "evidence": "docs/k3s-production-scaling-plan.md",
+      "pitfall": "无标签导致成本不可归属，优化无从下手。",
+      "tier": "full",
+      "contexts": [
+        "ext",
+        "org",
+        "observe"
+      ]
     }
   ],
-  "edges": [],
-  "stages": []
+  "edges": [
+    {
+      "from": "etcd",
+      "to": "backup-etcd",
+      "kind": "提供"
+    },
+    {
+      "from": "backup-etcd",
+      "to": "offsite-dr",
+      "kind": "提供"
+    },
+    {
+      "from": "offsite-dr",
+      "to": "restore-drill",
+      "kind": "提供"
+    },
+    {
+      "from": "restore-drill",
+      "to": "chaos",
+      "kind": "兜底"
+    },
+    {
+      "from": "kms",
+      "to": "encryption-at-rest",
+      "kind": "提供"
+    },
+    {
+      "from": "kms",
+      "to": "secret-rotation",
+      "kind": "提供"
+    },
+    {
+      "from": "vault",
+      "to": "sops-sealed",
+      "kind": "提供"
+    },
+    {
+      "from": "pki-ca",
+      "to": "tls-pki",
+      "kind": "提供"
+    },
+    {
+      "from": "oidc-sso",
+      "to": "kube-apiserver",
+      "kind": "提供"
+    },
+    {
+      "from": "oidc-sso",
+      "to": "rbac",
+      "kind": "提供"
+    },
+    {
+      "from": "workload-identity",
+      "to": "cloud-controller-manager",
+      "kind": "提供"
+    },
+    {
+      "from": "serviceaccount-token",
+      "to": "rbac",
+      "kind": "提供"
+    },
+    {
+      "from": "access-review",
+      "to": "rbac",
+      "kind": "提供"
+    },
+    {
+      "from": "external-lb",
+      "to": "ingress-gateway",
+      "kind": "提供"
+    },
+    {
+      "from": "ingress-gateway",
+      "to": "waf-ddos",
+      "kind": "依赖"
+    },
+    {
+      "from": "service-mesh",
+      "to": "cni-kubeproxy",
+      "kind": "依赖"
+    },
+    {
+      "from": "dns-ntp",
+      "to": "etcd",
+      "kind": "提供"
+    },
+    {
+      "from": "idc-cloud",
+      "to": "os-image",
+      "kind": "提供"
+    },
+    {
+      "from": "os-image",
+      "to": "kubelet",
+      "kind": "提供"
+    },
+    {
+      "from": "terraform-iac",
+      "to": "idc-cloud",
+      "kind": "提供"
+    },
+    {
+      "from": "ansible-config",
+      "to": "os-image",
+      "kind": "提供"
+    },
+    {
+      "from": "fleet-management",
+      "to": "upgrade-batches",
+      "kind": "提供"
+    },
+    {
+      "from": "upgrade-batches",
+      "to": "k3s-maintenance",
+      "kind": "依赖"
+    },
+    {
+      "from": "quota-capacity",
+      "to": "kube-scheduler",
+      "kind": "依赖"
+    },
+    {
+      "from": "finops",
+      "to": "quota-capacity",
+      "kind": "提供"
+    },
+    {
+      "from": "image-registry",
+      "to": "ci-pipeline",
+      "kind": "提供"
+    },
+    {
+      "from": "ci-pipeline",
+      "to": "image-registry",
+      "kind": "提供"
+    },
+    {
+      "from": "signing-sbom",
+      "to": "admission-pss",
+      "kind": "提供"
+    },
+    {
+      "from": "vuln-scan",
+      "to": "admission-pss",
+      "kind": "提供"
+    },
+    {
+      "from": "policy-as-code",
+      "to": "admission-pss",
+      "kind": "提供"
+    },
+    {
+      "from": "data-classification",
+      "to": "policy-as-code",
+      "kind": "提供"
+    },
+    {
+      "from": "compliance-reporting",
+      "to": "cis-baseline",
+      "kind": "提供"
+    },
+    {
+      "from": "helm-kustomize",
+      "to": "argocd",
+      "kind": "提供"
+    },
+    {
+      "from": "argocd",
+      "to": "progressive",
+      "kind": "提供"
+    },
+    {
+      "from": "change-audit",
+      "to": "argocd",
+      "kind": "依赖"
+    },
+    {
+      "from": "slo",
+      "to": "progressive",
+      "kind": "提供"
+    },
+    {
+      "from": "metrics-server",
+      "to": "prometheus",
+      "kind": "提供"
+    },
+    {
+      "from": "prometheus",
+      "to": "alertmanager",
+      "kind": "提供"
+    },
+    {
+      "from": "audit-log",
+      "to": "loki",
+      "kind": "提供"
+    },
+    {
+      "from": "loki",
+      "to": "compliance-reporting",
+      "kind": "提供"
+    },
+    {
+      "from": "tracing",
+      "to": "alertmanager",
+      "kind": "提供"
+    },
+    {
+      "from": "oncall-runbook",
+      "to": "alertmanager",
+      "kind": "依赖"
+    },
+    {
+      "from": "runtime-detection",
+      "to": "alertmanager",
+      "kind": "提供"
+    },
+    {
+      "from": "external-lb",
+      "to": "k3s-addon-swap",
+      "kind": "替代"
+    },
+    {
+      "from": "cert-manager",
+      "to": "pki-ca",
+      "kind": "依赖"
+    }
+  ],
+  "stages": [
+    {
+      "id": "build",
+      "name": "建集群"
+    },
+    {
+      "id": "deploy",
+      "name": "部署"
+    },
+    {
+      "id": "expose",
+      "name": "暴露"
+    },
+    {
+      "id": "secure",
+      "name": "安全"
+    },
+    {
+      "id": "observe",
+      "name": "观测"
+    },
+    {
+      "id": "recover",
+      "name": "韧性"
+    },
+    {
+      "id": "upgrade",
+      "name": "升级 / 治理"
+    }
+  ]
 }
 </script>
 <script id="map-logic">

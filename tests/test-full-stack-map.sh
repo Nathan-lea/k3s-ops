@@ -124,6 +124,46 @@ for n in nodes:
         if token not in tracked:
             bad_ev.append('%s:%s' % (n.get('id', '?'), token))
 emit(not bad_ev, 'evidence 相对链接指向已跟踪文件', '未跟踪：%s' % ','.join(bad_ev[:10]))
+
+# ---- Task 3: 外围 12 域与边 ----
+EXT = ['ext-infra', 'ext-supply', 'ext-fleet', 'ext-network', 'ext-identity',
+       'ext-governance', 'ext-supplychain', 'ext-secret', 'ext-observability',
+       'ext-resilience', 'ext-delivery', 'ext-org']
+for gid in EXT:
+    emit(gid in group_ids, '外围组存在：%s' % gid)
+    count = sum(1 for n in nodes if isinstance(n, dict) and n.get('group') == gid)
+    emit(count >= 1, '外围组节点数 >= 1：%s' % gid, '实际 %d' % count)
+
+emit(60 <= len(nodes) <= 100, '节点总数在 60-100 之间', '实际 %d' % len(nodes))
+
+edges = data.get('edges', [])
+known = set(ids)
+bad_edges = []
+for e in edges:
+    if not isinstance(e, dict) or e.get('from') not in known or e.get('to') not in known \
+            or e.get('kind') not in ('提供', '依赖', '替代', '兜底'):
+        bad_edges.append(str(e)[:60])
+emit(bool(edges) and not bad_edges, '边的端点与类型合法', '异常：%s' % ','.join(bad_edges[:5]))
+
+STAGES = ['build', 'deploy', 'expose', 'secure', 'observe', 'recover', 'upgrade']
+stage_ids = [s.get('id') if isinstance(s, dict) else s for s in data.get('stages', [])]
+emit(stage_ids == STAGES, 'stages 恰好含 7 个固定阶段', '实际 %s' % stage_ids)
+ctx_values = set()
+for nn in nodes:
+    if isinstance(nn, dict) and isinstance(nn.get('contexts'), list):
+        ctx_values.update(nn['contexts'])
+uncovered = [s for s in STAGES if s not in ctx_values]
+emit(not uncovered, '每个阶段至少被一个节点引用', '未覆盖：%s' % uncovered)
+
+nondet = []
+for nn in nodes:
+    if not isinstance(nn, dict):
+        continue
+    for f in FIELDS:
+        v = nn.get(f)
+        if isinstance(v, str) and ('实测' in v or '样例' in v) and '会变' not in v:
+            nondet.append('%s.%s' % (nn.get('id', '?'), f))
+emit(not nondet, '实测/样例文本标注会变', '未标注：%s' % ','.join(nondet[:10]))
 PY
 )
 }
