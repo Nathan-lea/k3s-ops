@@ -140,7 +140,7 @@ kubectl -n traces-demo run query-trace --image=docker.io/curlimages/curl:8.11.1 
 | 存储 | Jaeger 内存，Pod 重启即丢 | Tempo + S3/MinIO，或 Jaeger 后端接 ES/Cassandra；设置 retention |
 | HA | 单副本 | 多副本 + Collector Gateway，跨可用区；注意采样率与成本 |
 | 采集 | 手工 curl 发一条 span | OTel SDK / Collector sidecar/daemonset 自动注入，统一 resource 属性 |
-| 关联 | 无 | Grafana 里用 exemplar 把 Prometheus 指标与 Tempo trace 串起来（接 47 章） |
+| 关联 | **未关联**：只有一条独立 span，未与日志/指标共用 `trace_id` | Grafana 里用 exemplar 把 Prometheus 指标与 Tempo trace 串起来（接 47 章）；当前 47/49 只做 metrics+logs 联动，不声称已打通三者 |
 | 成本 | 可忽略 | 按 span/天 与保留天数估算对象存储与查询成本，先限定 namespace 再铺开 |
 
 落地顺序建议：先在**单个业务 namespace** 以低采样率试运行 → 打通 metrics/logs/traces 关联 → 再评估对象存储与 HA。当前 2 节点教学集群（server 内存已 77%）不适合常驻部署 tracing 后端，demo 后清理是正确选择。
@@ -156,5 +156,5 @@ kubectl delete namespace traces-demo
 ## 6. 不做什么
 
 - 不部署 Tempo、OTel Collector、Grafana 或对象存储。
-- 不修改 47/49 章既有内容和集群监控配置。
+- demo 当时未修改 47/49 章和集群监控配置；2026-11-30 只在 47 §8.1、49 §7.3 与 `00-README.md` 加指向本证据的交叉链接并明确“未打通三者关联”，仍未改集群配置。
 - 不把 Jaeger all-in-one 当作生产方案或常驻组件。

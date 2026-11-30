@@ -62,6 +62,8 @@ cd ~/k3s-ops && ./k3s-ops.sh status
 
 > `add-node` 只用于**新起的空节点**：对已加入集群的节点重复执行会重启它的 k3s 服务，属预期行为。
 
+> 可观测性补充证据：Traces 只做过 Jaeger all-in-one + OTLP HTTP 最小验证（隔离 namespace、验证后清理，非生产方案），见 `docs/traces/jaeger-minimal-demo.md`。47/49 章的联动步骤覆盖 metrics + logs；traces 尚未与之关联，不要据此外推“已打通三者”。
+
 ---
 
 ## 学习路径（推荐顺序）
