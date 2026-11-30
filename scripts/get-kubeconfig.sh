@@ -17,23 +17,31 @@ SERVER_HOST="${RESOLVED_HOST}"
 log_info "Fetching kubeconfig from ${SERVER_HOST}..."
 # 注意：这里不能用 log_cmd 包裹 —— 它的进度输出会随 stdout 重定向
 # 一起写进 kubeconfig 文件，导致 YAML 损坏。
-if ! vagrant ssh "${SERVER_HOST}" -- sudo cat /etc/rancher/k3s/k3s.yaml > "${KUBECONFIG_DEST}"; then
+# 先落到 0600 临时文件：拉取失败/内容非法时不留下可被误用的残片，
+# 也避免目标文件短暂以默认 0644 暴露客户端证书。
+TMP_KUBECONFIG="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
+chmod 600 "${TMP_KUBECONFIG}"
+if ! vagrant ssh "${SERVER_HOST}" -- sudo cat /etc/rancher/k3s/k3s.yaml > "${TMP_KUBECONFIG}"; then
+  rm -f "${TMP_KUBECONFIG}"
   log_error "Failed to get kubeconfig from ${SERVER_HOST}"
   exit 1
 fi
 
 # 校验拉到的确实是 kubeconfig（权限/命令出错时会拿到空文件或报错文本）
-if ! grep -q '^apiVersion:' "${KUBECONFIG_DEST}" || ! grep -q 'server:' "${KUBECONFIG_DEST}"; then
+if ! grep -q '^apiVersion:' "${TMP_KUBECONFIG}" || ! grep -q 'server:' "${TMP_KUBECONFIG}"; then
+  rm -f "${TMP_KUBECONFIG}"
   log_error "Fetched content is not a valid kubeconfig: ${KUBECONFIG_DEST}"
   exit 1
 fi
 
+mv "${TMP_KUBECONFIG}" "${KUBECONFIG_DEST}"
 log_info "Kubeconfig saved to ${KUBECONFIG_DEST}"
 
 # Replace localhost with server IP
 SERVER_IP=$(vagrant ssh "${SERVER_HOST}" -- ip addr show eth1 2>/dev/null | grep 'inet ' | awk '{print $2}' | cut -d/ -f1)
 if [ -n "$SERVER_IP" ]; then
   tmp_kubeconfig="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
+  chmod 600 "$tmp_kubeconfig"
   sed "s/127.0.0.1/${SERVER_IP}/g" "$KUBECONFIG_DEST" > "$tmp_kubeconfig"
   mv "$tmp_kubeconfig" "$KUBECONFIG_DEST"
   log_info "Server address updated to ${SERVER_IP}"

@@ -54,7 +54,10 @@ _log_write() {
   local msg="$*"
   local ts
   ts="$(_timestamp)"
-  echo "[${ts}] [${level}] ${msg}" >> "${LOG_FILE}"
+  # 敏感字段脱敏：log_cmd 的描述可能带 token/password，明文不得落盘
+  local redacted
+  redacted="$(printf '%s' "${msg}" | sed -E 's/(password|token|secret|key)=[^ ]+/\1=*****/gi')"
+  echo "[${ts}] [${level}] ${redacted}" >> "${LOG_FILE}"
 }
 
 # 初始化日志系统
@@ -62,17 +65,22 @@ _log_write() {
 log_init() {
   mkdir -p "${LOG_DIR}" 2>/dev/null || true
 
-  # 日志文件超 10MB 时轮转（最多保留 5 个归档）
-  local max_size=10485760  # 10MB
-  local current_size
-  current_size=$(_file_size "${LOG_FILE}")
-  if [ "${current_size}" -gt "${max_size}" ] 2>/dev/null; then
-    for i in 5 4 3 2 1; do
-      local prev=$((i - 1))
-      [ -f "${LOG_FILE}.${prev}" ] && mv "${LOG_FILE}.${prev}" "${LOG_FILE}.${i}" 2>/dev/null || true
-    done
-    mv "${LOG_FILE}" "${LOG_FILE}.1" 2>/dev/null || true
-  fi
+  # 轮转期间持排他锁，避免并发实例同时 mv 同一组归档导致丢日志。
+  # 无 flock 的平台（如部分 macOS）退化为原来的非锁定行为。
+  (
+    command -v flock >/dev/null 2>&1 && flock -x 200
+    # 日志文件超 10MB 时轮转（最多保留 5 个归档）
+    local max_size=10485760  # 10MB
+    local current_size
+    current_size=$(_file_size "${LOG_FILE}")
+    if [ "${current_size}" -gt "${max_size}" ] 2>/dev/null; then
+      for i in 5 4 3 2 1; do
+        local prev=$((i - 1))
+        [ -f "${LOG_FILE}.${prev}" ] && mv "${LOG_FILE}.${prev}" "${LOG_FILE}.${i}" 2>/dev/null || true
+      done
+      mv "${LOG_FILE}" "${LOG_FILE}.1" 2>/dev/null || true
+    fi
+  ) 200>"${LOG_FILE}.lock"
 
   _log_write "INIT" "=== k3s-ops session started ==="
 }

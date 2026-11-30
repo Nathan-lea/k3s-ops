@@ -2,7 +2,10 @@
 - name: Cordon the node
   command: kubectl cordon {{ inventory_hostname }}
   delegate_to: "{{ first_server_host }}"
-  ignore_errors: true
+  register: cordon_result
+  failed_when:
+    - cordon_result.rc != 0
+    - "'not found' not in (cordon_result.stderr | default(''))"
 
 - name: Drain the node
   command: >
@@ -11,12 +14,18 @@
     --delete-emptydir-data
     --force
   delegate_to: "{{ first_server_host }}"
-  ignore_errors: true
+  register: drain_result
+  failed_when:
+    - drain_result.rc != 0
+    - "'not found' not in (drain_result.stderr | default(''))"
 
 - name: Delete the node from cluster
   command: kubectl delete node {{ inventory_hostname }}
   delegate_to: "{{ first_server_host }}"
-  ignore_errors: true
+  register: delete_node_result
+  failed_when:
+    - delete_node_result.rc != 0
+    - "'not found' not in (delete_node_result.stderr | default(''))"
 
 - name: Stop k3s service
   systemd:
