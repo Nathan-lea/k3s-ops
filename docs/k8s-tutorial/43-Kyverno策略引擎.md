@@ -834,8 +834,10 @@ kubectl --kubeconfig ./kubeconfig get validatingwebhookconfiguration | grep -ci 
 kubectl --kubeconfig ./kubeconfig get mutatingwebhookconfiguration  | grep -ci kyverno   # 期望 3
 ```
 
-> **顺序为什么不能反**：如果先删 Webhook、不缩控制器，会被立刻重建；如果只缩控制器、
-> 不删 Webhook，则 Webhook 端点不可达，而 `failurePolicy=Fail` → **反而会拦下所有相关请求**。
+> **顺序为什么不能反**：如果先删 Webhook、不缩控制器，会被立刻重建，所以必须先停控制器。
+> 两步都做最稳妥：即使某些版本/环境下只缩控制器不会自清 Webhook，第 2 步也能兜底。
+>
+> **2026-11-30 实测更正**：第 1 步 `scale --replicas=0` 属于**优雅退出**，Kyverno（v1.9+）会自行删除受管 Webhook，因此“只缩控制器”在本环境**不会**拦写，而是直接放行；真正 `failurePolicy=Fail` 拦写发生在**非优雅**失效（Pod 强杀 / 节点不可用）且 Webhook 残留时。隔离目标 VM 的复现、逃生与自愈实证见 `docs/k3s-kyverno-fail-closed-escape-evidence.md`。
 
 ### 10.5 完整卸载 Kyverno
 

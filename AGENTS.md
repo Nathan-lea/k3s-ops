@@ -127,6 +127,7 @@ k3s-ops.sh init|up|down|install|add-node|remove-node|upgrade|backup|restore|depl
 - **组件**：4 个控制器（admission / background / cleanup / reports），各 1 副本，全部钉在 `k3s-demo-agent-1`；新增 22 个 CRD（`kyverno.io`/`policies.kyverno.io`/`reports.kyverno.io`/`wgpolicyk8s.io`）；webhook 7 validating + 3 mutating。
 - ⚠️ **单点风险**：webhook `failurePolicy=Fail`，控制器又全在唯一 agent 上；agent-1 不可用时，相关命名空间的**写入会被拦**（不是放行）。
 - **逃生（两步，顺序不可反）**：① `kubectl -n kyverno scale deploy --all --replicas=0`；② `kubectl delete validatingwebhookconfiguration,mutatingwebhookconfiguration -l webhook.kyverno.io/managed-by=kyverno`。恢复：`kubectl -n kyverno scale deploy --all --replicas=1`（控制器会自愈重建 webhook）。
+- **2026-11-30 实测补充**：步骤①是**优雅退出**，Kyverno 会自行删除受管 webhook（v1.9+ 行为），因此单靠缩容并不会触发“写入被拦”；真正 fail-closed 出现在**非优雅**失效（Pod 强杀 / 节点不可用）而 webhook 残留时，此时步骤②才是逃生关键。隔离目标 VM 的完整实证见 `docs/k3s-kyverno-fail-closed-escape-evidence.md`。
 - **演示资源**：命名空间 `policy-demo` / `policy-demo-gen`，5 条 `ClusterPolicy`（详见第 43 章附录）。
 
 ### Service 暴露与 ServiceLB（教程第 44 章）
