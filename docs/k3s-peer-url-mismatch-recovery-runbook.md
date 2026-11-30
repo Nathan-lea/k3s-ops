@@ -1,6 +1,6 @@
 # Peer URL mismatch 人工恢复 Runbook（单 server embedded etcd）
 
-> 状态：S1/S2 判定与禁止项有隔离证据；**S2 恢复路径已在变体演练中实证**（2026-11-30 中和目标 config.yaml 复现 NAT peer URL + token 不一致，显式参数恢复 `/readyz=ok`；第一轮裸 reset 未复现并按设计 §6 STOP）。证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`。
+> 状态：S1/S2 判定与禁止项有隔离证据；**S2 恢复路径已在变体演练中实证**（2026-11-30 中和目标 config.yaml 复现 NAT peer URL + token 不一致，显式参数恢复 `/readyz=ok`；第一轮裸 reset 未复现并按设计 §6 STOP）；**S1 快照层不一致已实证**：`.10` 目标 preflight fail-fast、快照与 db 未变，另一台隔离单节点 lab 用显式身份/IP 对齐 + 灾前 token 副本从同一快照恢复成功并重启稳定；**多 server 负例已实证**：快照 2 成员、单节点恢复后塌缩为 1，server-2 开机后 NotReady 且 cluster ID mismatch。证据见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md`、`docs/k3s-peer-url-s1-drill-evidence.md`、`docs/k3s-peer-url-multi-server-boundary-evidence.md`。
 >
 > 日期：2026-11-30
 >
@@ -16,14 +16,28 @@ sudo k3s server --cluster-reset --cluster-reset-restore-path=<snapshot-path>
 
 **不是** `k3s etcd-snapshot restore`；不能用 `k3s-ops.sh restore -p`（`allow_peer_url_mismatch=true`）绕过 fail-fast 当作修复。
 
-依据：`docs/k3s-upgrade-r2-rollback-boundary-evidence.md`（R2 失败样本）、`docs/k3s-cross-minor-1.30-1.31-rehearsal-evidence.md`（显式引导参数后恢复 PASS）、`docs/k3s-cross-minor-1.30-1.31-runbook.md` §7 C、以及隔离演练证据。
+依据：`docs/k3s-upgrade-r2-rollback-boundary-evidence.md`（R2 失败样本）、`docs/k3s-cross-minor-1.30-1.31-rehearsal-evidence.md`（显式引导参数后恢复 PASS）、`docs/k3s-cross-minor-1.30-1.31-runbook.md` §7 C、以及隔离演练证据（`docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` S2、`docs/k3s-peer-url-s1-drill-evidence.md` S1、`docs/k3s-peer-url-multi-server-boundary-evidence.md` 多 server 边界）。
 
 ## S1 / S2 判定
 
 | 编号 | 现象 | 判定位置 | 处置 |
 |---|---|---|---|
-| S1 快照层不一致 | 快照 db 内的成员 peer URL 与恢复目标 `restore_node_ip` 不符（典型：`https://10.0.2.15:2380` vs `https://192.168.56.10:2380`） | `k3s-restore.yml` preflight fail-fast；或本地 `grep -aoE 'https://[0-9.]+:2380' <snapshot> \| sort -u` 出现非期望 IP | **STOP 自动化**。不改快照 db；只有隔离 lab 确认身份/IP 可安全对齐才重跑，否则走应用层备份重建。 |
+| S1 快照层不一致 | 快照 db 内的成员 peer URL 与恢复目标 `restore_node_ip` 不符（典型：`https://10.0.2.15:2380` vs `https://192.168.56.10:2380`） | `k3s-restore.yml` preflight fail-fast；或本地 `grep -aoE 'https://[0-9.]+:2380' <snapshot> \| sort -u` 出现非期望 IP | **STOP 自动化**。不改快照 db；仅当满足下面「S1 条件分支」的全部前提时，才可在**隔离单节点 lab**继续；否则走应用层备份重建。多 server / quorum 一律 STOP。 |
 | S2 引导参数漂移 | 快照内容正确、preflight 通过，但 `cluster-reset` 未携带节点引导参数；启动后日志 `this server is a not a member of the etcd cluster. Found [...] = https://<NAT-IP>:2380, expect: [...] = https://<node-ip>:2380`，`/readyz` 非 `ok` | 目标 `journalctl -u k3s` / `/readyz` | 按下面「S2 恢复步骤」处理。 |
+
+### S1 条件分支（仅限隔离单节点 lab）
+
+2026-11-30 隔离演练（`docs/k3s-peer-url-s1-drill-evidence.md`）证明：快照内成员身份（node-name / peer URL）与目标显式引导参数对齐时，可从同一快照恢复成功。要进入此分支必须**同时**满足：
+
+- 目标是**可销毁的单节点隔离 lab**（embedded etcd），不是源集群、不是多 server / etcd quorum、不是真实升级窗口；
+- 快照 db 内 peer URL 唯一值与目标 `restore_node_ip` 可显式对齐；快照保持只读，禁止修改其中成员身份或地址；
+- 使用灾前捕获的源 token 副本（一次性路径，用完删除，不入库）；
+- 先用对齐后的 `restore_node_ip` 跑 `k3s-restore.yml` 的只读 preflight，必须 `rc=0`；**不得**通过 `-p` / `allow_peer_url_mismatch=true` 让不匹配的目标通过；
+- 恢复命令与 S2 相同（权威 `cluster-reset` + `--node-ip` / `--advertise-address` + `--token`），不加其他绕过开关。
+
+验收除下面「验收」通用项外，还要求：快照前标记回到 T0、**快照后创建的标记消失**、db 内 peer URL 唯一且对齐、`systemctl restart k3s` 后 `/readyz` 与标记/peer URL 仍稳定。若任一失败 → 维持 STOP，不改快照 db、不反复硬跑。注意「验收」里的 `after-snapshot` 指**快照后创建**的标记；若某标记在快照前创建，它应随快照恢复而存在，不应按 NotFound 判定（见 S1 证据 §4）。
+
+多 server / quorum 不走此分支：负例证据（`docs/k3s-peer-url-multi-server-boundary-evidence.md`）显示 `/readyz=ok` 也可能掩盖 etcd 成员从 2 塌缩为 1，遇事 STOP 并走应用层备份重建。
 
 注意本项目的参数来源：`/etc/systemd/system/k3s.service` 只有 `--config /etc/rancher/k3s/config.yaml`，没有 `--node-ip` 等 CLI 参数；`config.yaml.j2` 也不配置 `flannel-iface`（首节点没有 `token:`）。因此 `ansible/playbooks/k3s-restore.yml` 中从 service 文件 awk 提取参数的逻辑在本项目是空转；**不要照抄 service 文件**。引导参数必须读 `config.yaml`。
 
@@ -71,17 +85,18 @@ kubectl -n <ns> get cm <after-snapshot>          # NotFound（快照后创建的
 
 ## STOP 与禁止项
 
-- S1 一律 STOP；不修改快照 db、不静默继续。
+- S1 先 STOP 自动化；不修改快照 db、不静默继续。只有满足「S1 条件分支」全部前提的隔离单节点 lab 才可在证据下继续；多 server / quorum 一律 STOP。
 - 未备份当前 db 不重试；失败 db 现场必须保留。
 - `-p` / `allow_peer_url_mismatch=true` 不是修复手段，禁止在本场景使用。
 - 恢复后 `/readyz`、节点 Ready、peer URL、marker 任一不符即 STOP，不反复硬跑。
 - 不对源集群执行 `--cluster-reset`、移动 `server/db`、删除 webhook 或缩容 Kyverno 控制器；源侧拦写只等待 endpoints 就绪。
-- 不把本 runbook 的单 server 成功外推到 S1、多 server/quorum 或真实升级窗口。
+- 不把本 runbook 的单 server 成功（含 S1 隔离单节点条件分支）外推到多 server/quorum 或真实升级窗口。
 
 ## 边界
 
 - etcd restore **不回滚 PV 数据**；PV 边界实证见 `docs/backup/isolated-etcd-restore-drill.md`。
-- 2026-11-30 第一轮裸 `cluster-reset` 未复现 S2（`/readyz=ok`），按设计 §6 STOP；随后变体演练临时中和目标 config.yaml，复现 NAT peer URL + token 不一致，并按上面「S2 恢复步骤」恢复成功（`/readyz=ok`、peer URL 归位、marker 回到 T0）。因此**单 server 的 S2 路径已实证，S1 与多 server 仍未演练**；详见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` §4 与 §8。
-- 多 server / etcd quorum、成员变更、S1「改 IP 后继续」均未演练；遇到这些情况 STOP 并走应用层备份重建。
+- 2026-11-30 第一轮裸 `cluster-reset` 未复现 S2（`/readyz=ok`），按设计 §6 STOP；随后变体演练临时中和目标 config.yaml，复现 NAT peer URL + token 不一致，并按上面「S2 恢复步骤」恢复成功（`/readyz=ok`、peer URL 归位、marker 回到 T0）。因此**单 server 的 S2 路径已实证**；详见 `docs/k3s-peer-url-mismatch-recovery-drill-evidence.md` §4 与 §8。
+- 2026-11-30 已补 S1 与多 server 的隔离演练与边界证据：S1 在 `.10` 触发 preflight fail-fast、快照/db 未改；隔离单节点 lab 在显式身份/IP 对齐下恢复成功并重启稳定（`docs/k3s-peer-url-s1-drill-evidence.md`）。多 server 负例显示成员静默塌缩与 server-2 无法 rejoin（`docs/k3s-peer-url-multi-server-boundary-evidence.md`）。两者均已演练，但结论仅限隔离 lab。
+- 多 server / etcd quorum、成员变更、quorum 修复均未研究；遇到这些情况 STOP 并走应用层备份重建。真实 `1.30 → 1.31` 升级窗口另行安排，升级整体仍为 NO-GO。
 - 演练耗时含排障，不是生产 RTO 基准。
 - 回到上层决策：`docs/k3s-cross-minor-1.30-1.31-runbook.md` §7 C / §8。

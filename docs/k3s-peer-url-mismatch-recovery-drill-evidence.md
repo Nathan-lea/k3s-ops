@@ -138,3 +138,8 @@ cm/after-snapshot        = NotFound
 - 恢复用 token 是灾前从源捕获的副本（哈希一致，不入库）；恢复后目标 `server/token` 文件哈希与源副本不同（会变），但 `cluster-reset` 带显式 `--token` 后 systemd 启动正常，进一步印证 runbook 不应依赖该文件。
 - 用时：从负例 reset 到 `/readyz=ok` 约 2–4 分钟（会变，不含准备与清理）；整轮变体演练含准备/清理约 15–25 分钟（会变），不作生产 RTO 基准。
 - 全程未用 `-p` / `allow_peer_url_mismatch`；目标 VM 已销毁、`<TEMP>` 已删除、源两节点 Ready、源侧 `peerurl-drill` namespace 已删除（删除前 `after-snapshot` 仍为 T1 值，证明源未被 restore）。
+
+## 后续交叉链接（2026-11-30）
+
+- S1 快照层不一致的 preflight fail-fast 与隔离单节点对齐实证：`docs/k3s-peer-url-s1-drill-evidence.md`。
+- 多 server / quorum 的负例与 STOP 边界：`docs/k3s-peer-url-multi-server-boundary-evidence.md`。
