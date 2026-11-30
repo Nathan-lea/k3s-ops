@@ -21,6 +21,9 @@ log_info "Fetching kubeconfig from ${SERVER_HOST}..."
 # 也避免目标文件短暂以默认 0644 暴露客户端证书。
 TMP_KUBECONFIG="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
 chmod 600 "${TMP_KUBECONFIG}"
+# 信号/异常退出也要清掉 0600 临时文件，避免残留被隐私钩子拦下。
+cleanup_tmp() { rm -f "${TMP_KUBECONFIG}"; exit 1; }
+trap cleanup_tmp EXIT HUP INT TERM
 if ! vagrant ssh "${SERVER_HOST}" -- sudo cat /etc/rancher/k3s/k3s.yaml > "${TMP_KUBECONFIG}"; then
   rm -f "${TMP_KUBECONFIG}"
   log_error "Failed to get kubeconfig from ${SERVER_HOST}"
@@ -40,9 +43,13 @@ log_info "Kubeconfig saved to ${KUBECONFIG_DEST}"
 # Replace localhost with server IP
 SERVER_IP=$(vagrant ssh "${SERVER_HOST}" -- ip addr show eth1 2>/dev/null | grep 'inet ' | awk '{print $2}' | cut -d/ -f1)
 if [ -n "$SERVER_IP" ]; then
-  tmp_kubeconfig="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
-  chmod 600 "$tmp_kubeconfig"
-  sed "s/127.0.0.1/${SERVER_IP}/g" "$KUBECONFIG_DEST" > "$tmp_kubeconfig"
-  mv "$tmp_kubeconfig" "$KUBECONFIG_DEST"
+  TMP_KUBECONFIG="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
+  chmod 600 "${TMP_KUBECONFIG}"
+  sed "s/127.0.0.1/${SERVER_IP}/g" "$KUBECONFIG_DEST" > "${TMP_KUBECONFIG}"
+  mv "${TMP_KUBECONFIG}" "${KUBECONFIG_DEST}"
+  trap - EXIT HUP INT TERM
   log_info "Server address updated to ${SERVER_IP}"
 fi
+
+# SERVER_IP 为空时没有第二段临时文件，这里兜底解除 trap。
+trap - EXIT HUP INT TERM

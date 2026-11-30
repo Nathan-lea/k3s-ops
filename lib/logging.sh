@@ -47,6 +47,16 @@ _file_size() {
   fi
 }
 
+# 内部：统一脱敏（日志文件与 console 回显共用同一套规则）
+# 不使用 sed 的 i 标志，保持 macOS/BSD sed 兼容。
+_redact() {
+  printf '%s' "$1" | sed -E \
+    -e 's/"(password|token|secret|key)"/\1/g' \
+    -e 's/--(password|token|secret|key)[[:space:]]+("[^"]*"|[^ ,;}]+)/--\1=*****/g' \
+    -e 's/(password|token|secret|key)[[:space:]]*[:=][[:space:]]*("[^"]*"|[^ ,;}]+)/\1=*****/g' \
+    -e 's/Bearer[[:space:]]+[A-Za-z0-9._~+\/=-]+/Bearer *****/g'
+}
+
 # 内部：写入日志文件
 _log_write() {
   local level="$1"
@@ -54,9 +64,8 @@ _log_write() {
   local msg="$*"
   local ts
   ts="$(_timestamp)"
-  # 敏感字段脱敏：log_cmd 的描述可能带 token/password，明文不得落盘
   local redacted
-  redacted="$(printf '%s' "${msg}" | sed -E 's/(password|token|secret|key)=[^ ]+/\1=*****/gi')"
+  redacted="$(_redact "${msg}")"
   echo "[${ts}] [${level}] ${redacted}" >> "${LOG_FILE}"
 }
 
@@ -86,10 +95,10 @@ log_init() {
 }
 
 # 日志函数
-log_info()  { local m="$*"; _log_write "INFO"  "${m}"; echo -e "${C_INFO}[INFO]${C_NC}  ${m}"; }
-log_warn()  { local m="$*"; _log_write "WARN"  "${m}"; echo -e "${C_WARN}[WARN]${C_NC}  ${m}"; }
-log_error() { local m="$*"; _log_write "ERROR" "${m}"; echo -e "${C_ERROR}[ERROR]${C_NC} ${m}" >&2; }
-log_debug() { local m="$*"; _log_write "DEBUG" "${m}"; echo -e "[DEBUG] ${m}"; }
+log_info()  { local m="$*"; _log_write "INFO"  "${m}"; echo -e "${C_INFO}[INFO]${C_NC}  $(_redact "${m}")"; }
+log_warn()  { local m="$*"; _log_write "WARN"  "${m}"; echo -e "${C_WARN}[WARN]${C_NC}  $(_redact "${m}")"; }
+log_error() { local m="$*"; _log_write "ERROR" "${m}"; echo -e "${C_ERROR}[ERROR]${C_NC} $(_redact "${m}")" >&2; }
+log_debug() { local m="$*"; _log_write "DEBUG" "${m}"; echo -e "[DEBUG] $(_redact "${m}")"; }
 
 # 记录命令执行
 # 用法: log_cmd <command_description> <command_and_args...>
@@ -101,7 +110,7 @@ log_cmd() {
   ts="$(_timestamp)"
 
   _log_write "CMD" "=== ${desc} (PID=$$) ==="
-  echo -e "${C_CMD}=== ${desc} ...${C_NC}"
+  echo -e "${C_CMD}=== $(_redact "${desc}") ...${C_NC}"
 
   local start_time
   start_time="$(date +%s)"
@@ -116,10 +125,10 @@ log_cmd() {
 
   if [ ${exit_code} -eq 0 ]; then
     _log_write "CMD" "--- ${desc} completed (${elapsed}s) ---"
-    echo -e "${C_CMD}--- ${desc} done (${elapsed}s) ---${C_NC}"
+    echo -e "${C_CMD}--- $(_redact "${desc}") done (${elapsed}s) ---${C_NC}"
   else
     _log_write "CMD" "!!! ${desc} FAILED (exit=${exit_code}, ${elapsed}s) !!!"
-    echo -e "${C_ERROR}!!! ${desc} FAILED (exit=${exit_code}) !!!${C_NC}"
+    echo -e "${C_ERROR}!!! $(_redact "${desc}") FAILED (exit=${exit_code}) !!!${C_NC}"
   fi
 
   return ${exit_code}
@@ -130,5 +139,5 @@ log_cmd() {
 log_mark() {
   local msg="$*"
   _log_write "MARK" "${msg}"
-  echo -e "${C_CMD}--- ${msg} ---${C_NC}"
+  echo -e "${C_CMD}--- $(_redact "${msg}") ---${C_NC}"
 }

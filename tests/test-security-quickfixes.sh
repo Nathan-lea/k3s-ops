@@ -129,5 +129,79 @@ else
   bad "cordon 失败被 ignore_errors 吞掉，ansible-playbook 仍返回 0"
 fi
 
+section "6. console 回显也必须脱敏"
+LOG_FILE="${LOG_DIR}/k3s-ops.log"
+: > "${LOG_FILE}"
+console6="$(LOG_DIR="${LOG_DIR}" bash -c 'source "$1/lib/logging.sh"; log_info "connect token=abc123 password=hunter2 secret=s3cr3t api_key=k3y"' _ "${PROJECT_DIR}" 2>&1)"
+if ! grep -qE 'abc123|hunter2|s3cr3t|k3y' <<<"${console6}" \
+   && grep -q 'token=\*\*\*\*\*' <<<"${console6}" \
+   && grep -q 'password=\*\*\*\*\*' <<<"${console6}"; then
+  ok "console 回显已脱敏"
+else
+  bad "console 回显仍含明文：${console6}"
+fi
+
+section "7. token: / Bearer / --token / JSON 形态都要脱敏"
+LOG_FILE="${LOG_DIR}/k3s-ops.log"
+: > "${LOG_FILE}"
+secret_input='token: abc123 Bearer eyJhbGciOi --token def456 {"token":"ghi789"}'
+console7="$(LOG_DIR="${LOG_DIR}" bash -c 'source "$1/lib/logging.sh"; log_info "$2"' _ "${PROJECT_DIR}" "${secret_input}" 2>&1)"
+file7="$(cat "${LOG_FILE}")"
+if ! grep -qE 'abc123|eyJhbGciOi|def456|ghi789' <<<"${console7}${file7}" \
+   && [ "$(grep -o 'token=\*\*\*\*\*' <<<"${console7}" | wc -l)" -ge 3 ] \
+   && [ "$(grep -o 'Bearer \*\*\*\*\*' <<<"${console7}" | wc -l)" -eq 1 ]; then
+  ok "token:/Bearer/--token/JSON 形态均已脱敏"
+else
+  bad "新形态脱敏失败：console=${console7} file=${file7}"
+fi
+
+section "8. SIGTERM 时应清理 0600 临时文件"
+SIGNAL_BIN="${T}/signalbin"
+mkdir -p "${SIGNAL_BIN}"
+cat > "${SIGNAL_BIN}/vagrant" <<'EOF'
+#!/bin/bash
+if [ "${1:-}" = "ssh" ]; then sleep 5; fi
+printf '%s\n' 'apiVersion: v1' 'kind: Config' 'clusters: []' 'server: https://127.0.0.1:6443'
+EOF
+chmod +x "${SIGNAL_BIN}/vagrant"
+DEST_SIGNAL="${T}/kubeconfig-signal"
+PATH="${SIGNAL_BIN}:${PATH}" LOG_DIR="${LOG_DIR}" "${PROJECT_DIR}/scripts/get-kubeconfig.sh" server-1 "${DEST_SIGNAL}" >/dev/null 2>&1 &
+signal_pid=$!
+sleep 1
+kill -TERM "${signal_pid}" 2>/dev/null || true
+wait "${signal_pid}" 2>/dev/null || true
+if [ ! -e "${DEST_SIGNAL}" ] && ! compgen -G "${DEST_SIGNAL}.tmp.*" >/dev/null; then
+  ok "SIGTERM 后未残留临时 kubeconfig"
+else
+  bad "SIGTERM 后残留临时文件：$(compgen -G "${DEST_SIGNAL}.tmp.*" || true)"
+fi
+
+section "9. failed_when 的成功与 not found 路径不应误报失败"
+for case_name in ok notfound; do
+  CASE_BIN="${T}/${case_name}bin"
+  mkdir -p "${CASE_BIN}"
+  if [ "${case_name}" = "ok" ]; then
+    cat > "${CASE_BIN}/kubectl" <<'EOF'
+#!/bin/bash
+echo ok
+exit 0
+EOF
+  else
+    cat > "${CASE_BIN}/kubectl" <<'EOF'
+#!/bin/bash
+echo 'nodes "k3s-demo-agent-1" not found' >&2
+exit 1
+EOF
+  fi
+  chmod +x "${CASE_BIN}/kubectl"
+  out="$(PATH="${CASE_BIN}:${PATH}" "${ANSIBLE_REAL}" -i localhost, -c local "${T}/remove-node-play.yml" 2>&1)"
+  rc=$?
+  if [ "${rc}" -eq 0 ]; then
+    ok "failed_when ${case_name} 路径返回 0"
+  else
+    bad "failed_when ${case_name} 路径误报失败（rc=${rc}）：${out}"
+  fi
+done
+
 assert_repo_untouched "安全快修测试"
 finish "test-security-quickfixes"

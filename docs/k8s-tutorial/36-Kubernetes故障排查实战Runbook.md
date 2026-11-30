@@ -72,7 +72,7 @@ Kubernetes 故障排查的核心是**先看事件（Events），再看状态（d
 
 > **ExitCode 快速对照：** 137=OOMKilled/SIGKILL，143=SIGTERM（正常终止，143=128+15），1/2 一般为应用异常退出。
 
-> **写入被 webhook 拦截**（`failed calling webhook` / `no endpoints available for service`）属于另一类故障：不是 Pod 状态异常，而是 API Server 调用准入 webhook 失败。Kyverno 的 `failurePolicy: Fail` 控制器不可用时写入会被拦；但**优雅缩容到 0 会让 Kyverno 自行清理 webhook**，因此只有非优雅失效才会真正拦写。隔离目标 VM 的完整复现与逃生步骤见 `docs/k3s-kyverno-fail-closed-escape-evidence.md`（AGENTS.md「Kyverno」段同步记录）。
+> **写入被 webhook 拦截**（`failed calling webhook` / `no endpoints available for service`）属于另一类故障：不是 Pod 状态异常，而是 API Server 调用准入 webhook 失败。Kyverno 的 `failurePolicy: Fail` 控制器不可用时写入会被拦；但**优雅缩容到 0 会让 Kyverno 自行清理 webhook**，本环境（v1.19.1）实测只有非优雅失效才复现拦写；其他版本/环境需先验证缩容是否自清 Webhook。隔离目标 VM 的完整复现与逃生步骤见 `docs/k3s-kyverno-fail-closed-escape-evidence.md`（AGENTS.md「Kyverno」段同步记录）。
 
 ---
 
