@@ -84,11 +84,13 @@ for gid in CORE:
     emit(count >= 3, '内核组节点数 >= 3：%s' % gid, '实际 %d' % count)
 
 FIELDS = ['id', 'name', 'group', 'role', 'tools', 'upstream', 'downstream',
-          'advice', 'evidence', 'pitfall', 'tier', 'contexts']
+          'advice', 'evidence', 'pitfall', 'tier', 'contexts', 'priority']
 CONTENT = ['role', 'tools', 'upstream', 'downstream', 'advice', 'evidence', 'pitfall']
 missing = [n.get('id', '?') for n in nodes
            if not isinstance(n, dict) or any(f not in n for f in FIELDS)]
-emit(not missing, '所有节点含 12 个字段', '缺字段节点：%s' % ','.join(missing[:10]))
+emit(not missing, '所有节点含 13 个字段', '缺字段节点：%s' % ','.join(missing[:10]))
+emit(all(n.get('priority') in ('P0', 'P1', 'P2') for n in nodes if isinstance(n, dict)),
+     '所有节点优先级为 P0/P1/P2')
 
 empty = [n.get('id', '?') for n in nodes if isinstance(n, dict)
          and any(not isinstance(n.get(f), str) or not n.get(f).strip() for f in CONTENT)]
@@ -183,6 +185,10 @@ css = re.search(r'<style>(.*?)</style>', html, re.S)
 css = css.group(1) if css else ''
 for token in ['.network-svg', '.net-hub', '.net-spoke', 'position: absolute']:
     emit(token in css, '关系网布局样式含 %s' % token)
+emit(bool(re.search(r'\.status-badge\[data-status="不适用"\][^{]*\{[^}]*background', css)),
+     '不适用状态为灰实心（区别于未评估灰空心）')
+for term in ['PXE', 'IPMI', 'Grafana']:
+    emit(term in html, '外围域枚举含 %s' % term)
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
 emit('手动选择上方文本' in boot, '导出失败时提示手动复制')
 emit('finally {' in boot and 'removeChild(ta)' in boot, '导出的临时 textarea 必定清理')
@@ -237,10 +243,19 @@ emit(missingStages.length === 0, '生命周期含 7 个阶段名', '缺：' + mi
 
 // 关系网：中心 + 同级域中心 + 放射连线，而不是扁平列表
 var hubs = views.network.match(/data-hub="/g) || [];
-emit(hubs.length >= data.groups.length, '关系网含同级域中心', '实际 ' + hubs.length);
+emit(hubs.length === data.groups.length, '无过滤时关系网含 17 个同级域中心', '实际 ' + hubs.length);
 emit(data.groups.every(function (g) {
   return views.network.indexOf('data-hub="' + g.id + '"') !== -1;
 }), '每个域在关系网中都有自己的中心');
+var oneGroup = renderNetwork(data, {}, {group: 'core-control'});
+var oneHubs = oneGroup.match(/data-hub="/g) || [];
+emit(oneHubs.length === 1, '按域过滤后只显示该域中心', '实际 ' + oneHubs.length);
+emit(oneGroup.indexOf('无节点') === -1, '按域过滤后不显示空域中心');
+var edgeLabels = views.network.match(/data-edge-kind="/g) || [];
+emit(edgeLabels.length >= data.edges.length, '关系网每条边都有标签', '实际 ' + edgeLabels.length);
+emit(kinds.every(function (k) {
+  return views.network.indexOf('data-edge-kind="' + k + '"') !== -1;
+}), '四种边标签画在关系网图上');
 emit(views.network.indexOf('外围体系') !== -1, '关系网标出内核与外围两层');
 var lines = views.network.match(/<line /g) || [];
 emit(lines.length >= data.groups.length, '关系网绘制中心到域中心的连线', '实际 ' + lines.length);
@@ -300,7 +315,9 @@ emit(expected.every(function (n) { return scoped.indexOf('data-node="' + n.id + 
 var queried = renderLayered(data, state, {query: 'etcd'});
 var badHits = data.nodes.filter(function (n) {
   return queried.indexOf('data-node="' + n.id + '"') !== -1 &&
-         n.name.indexOf('etcd') === -1 && n.id.indexOf('etcd') === -1;
+    [n.name, n.id, n.tools, n.role].every(function (f) {
+      return String(f || '').toLowerCase().indexOf('etcd') === -1;
+    });
 });
 emit(queried.indexOf('data-node="etcd"') !== -1 && badHits.length === 0,
      'opts.query 只显示命中节点', '误命中 ' + badHits.length);
@@ -341,6 +358,16 @@ emit(data.nodes.every(function (n) { return check.indexOf('data-node="' + n.id +
      'renderChecklist 含全部节点 id');
 emit(statuses.every(function (s) { return check.indexOf(s) !== -1; }),
      'renderChecklist 含 5 种状态枚举');
+emit(check.indexOf('优先级') !== -1, 'L3 自查表显示优先级');
+var order = [];
+check.replace(/data-node="([^"]+)"/g, function (m, id) { order.push(id); return m; });
+var byId = {};
+data.nodes.forEach(function (n) { byId[n.id] = n; });
+var prios = order.map(function (id) { return byId[id] && byId[id].priority; });
+emit(JSON.stringify(prios) === JSON.stringify(prios.slice().sort()), 'L3 按优先级 P0→P2 排序');
+['Trivy', 'Kyverno'].forEach(function (q) {
+  emit(filterNodes(data, {query: q}).length > 0, '搜索工具名 ' + q + ' 命中节点');
+});
 
 var st = {};
 data.nodes.forEach(function (n, i) {

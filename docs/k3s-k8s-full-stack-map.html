@@ -31,11 +31,15 @@ input[type="search"] { min-width: 180px; cursor: text; }
 .status-badge[data-status="已覆盖"] { color: #56d364; border-color: #2ea043; }
 .status-badge[data-status="部分"] { color: #d29922; border-color: #9e6a03; }
 .status-badge[data-status="未覆盖"] { color: #f85149; border-color: #da3633; }
+.status-badge[data-status="不适用"] { background: #8b949e; color: #0d1117; border-color: #8b949e; }
 a { color: #58a6ff; }
 .export-hint { color: #8b949e; font-size: 12px; }
 .network { position: relative; min-height: 1500px; margin-top: 8px; }
 .network-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .network-svg line { stroke: #30363d; stroke-width: 0.25; }
+.network-svg .edge-line { stroke: #9e6a03; stroke-width: 0.18; opacity: 0.6; }
+.net-edge-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 0 2px; background: #0d1117cc; color: #d29922; font-size: 9px; pointer-events: none; }
+.priority { display: inline-block; min-width: 26px; color: #79c0ff; font-weight: 600; }
 .net-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 12px 20px; border: 2px solid #1f6feb; border-radius: 999px; background: #0d1117; font-weight: 700; }
 .net-tier { position: absolute; z-index: 2; color: #8b949e; font-size: 12px; letter-spacing: 1px; }
 .core-tier { left: 50%; top: 19%; transform: translateX(-50%); }
@@ -78,8 +82,9 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
   .toolbar { position: static; border: 0; padding: 0; }
   h1, .node-name, .detail h2, .domain > h3, .stage > h3 { color: #000; }
   .subtitle, .node-role, .label, .hint, .enums, .empty, .badges, .export-hint { color: #444; }
-  .ref-badge, .status-badge, code { color: #000 !important; border-color: #999; }
+  .ref-badge, .status-badge, code, .priority, .net-edge-label { color: #000 !important; border-color: #999; }
   .hardening b { color: #000; }
+  .status-badge[data-status="不适用"] { background: #999 !important; }
   a { color: #000; text-decoration: underline; }
   .node, .domain, .stage, tr { break-inside: avoid; }
 }
@@ -213,7 +218,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get pod -l component=kube-apiserver -o yaml | grep audit-",
           "check": "kubectl -n kube-system logs -l component=kube-apiserver --tail=20 | grep audit"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "etcd",
@@ -246,7 +252,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "ETCDCTL_API=3 etcdctl snapshot save /backup/etcd-$(date +%F).db",
           "check": "ETCDCTL_API=3 etcdctl snapshot status /backup/etcd-$(date +%F).db --write-out=table"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "kube-scheduler",
@@ -278,7 +285,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get deploy -A -o jsonpath=\"{range .items[*]}{.metadata.name}{\\n}{end}\"",
           "check": "kubectl describe pod -A | grep -A3 \"Topology Spread Constraints\""
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "kube-controller-manager",
@@ -310,7 +318,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get pod -l component=kube-controller-manager -o yaml | grep cluster-signing",
           "check": "kubectl get csr -A --sort-by=.metadata.creationTimestamp | tail -10"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "cloud-controller-manager",
@@ -343,7 +352,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "curl -s -o /dev/null -w \"%{http_code}\" 169.254.169.254/latest/meta-data/ -X PUT",
           "check": "kubectl -n kube-system get pod -l component=cloud-controller-manager -o wide"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "apiserver-ha",
@@ -376,7 +386,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get endpoints kubernetes -o yaml",
           "check": "kubectl --server=API_LB:6443 get --raw=/readyz"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "kubelet",
@@ -408,7 +419,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "grep -E \"rotateCertificates|protectKernelDefaults\" /var/lib/kubelet/config.yaml",
           "check": "kubectl get csr -A | grep \"kubelet\" | tail -5"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "containerd-cri",
@@ -440,7 +452,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "grep -A6 \"plugins.cri.registry.mirrors\" /etc/containerd/config.toml",
           "check": "crictl images | head -10"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "cni-kubeproxy",
@@ -473,7 +486,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.podCIDR}{\\\"\\n\\\"}{end}\"",
           "check": "ip route | grep -E \"10.244|flannel|cni\""
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "os-kernel",
@@ -505,7 +519,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "swapon --show; cat /sys/kernel/mm/transparent_hugepage/enabled",
           "check": "kubectl describe node | grep -A2 \"Conditions\" | head -6"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "coredns",
@@ -537,7 +552,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get cm coredns -o yaml | grep -A4 forward",
           "check": "kubectl -n kube-system logs -l k8s-app=kube-dns --tail=20 | grep -i error"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "metrics-server",
@@ -569,7 +585,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get deploy metrics-server -o jsonpath=\"{.spec.template.spec.securityContext}\"",
           "check": "kubectl get apiservice v1beta1.metrics.k8s.io -o jsonpath=\"{.status.conditions[*].status}\""
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "ingress-gateway",
@@ -603,7 +620,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n ingress-nginx get deploy ingress-nginx-controller -o yaml | grep allow-snippet",
           "check": "kubectl get ingress -A -o yaml | grep -E \"tls:|host:\" | head -20"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "csi-storage",
@@ -635,7 +653,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get volumesnapshotclass -o yaml | grep driver",
           "check": "kubectl get volumesnapshot -A"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "cert-manager",
@@ -668,7 +687,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n cert-manager get deploy cert-manager-webhook -o yaml | grep -E \"replicas|topologyKey\"",
           "check": "kubectl -n cert-manager get pod -o wide | grep webhook"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-server-agent",
@@ -700,7 +720,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "systemctl cat k3s-agent | grep -E \"server|token-file\"",
           "check": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.metadata.labels}{\\\"\\n\\\"}{end}\""
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-datastore",
@@ -733,7 +754,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "k3s etcd-snapshot ls",
           "check": "ls -lh /var/lib/rancher/k3s/server/db/snapshots/ | tail -5"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-defaults",
@@ -765,7 +787,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "crictl version | head -5; kubectl -n kube-flannel get ds -o yaml | grep image:",
           "check": "kubectl -n kube-flannel get pod -o wide"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-addon-swap",
@@ -798,7 +821,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "systemctl cat k3s | grep disable; kubectl -n metallb-system get ipaddresspool",
           "check": "kubectl get svc -A -o wide | grep LoadBalancer"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-localpath-helm",
@@ -830,7 +854,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get sc local-path -o yaml | grep reclaimPolicy",
           "check": "kubectl get pvc -A | grep local-path"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-bootstrap",
@@ -863,7 +888,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "grep -E \"write-kubeconfig-mode|kube-apiserver-arg\" /etc/rancher/k3s/config.yaml",
           "check": "stat -c \"%a\" /etc/rancher/k3s/kubeconfig.yaml"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "k3s-maintenance",
@@ -896,7 +922,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "k3s certificate rotate --all --format=yaml | head -20",
           "check": "openssl x509 -in /var/lib/rancher/k3s/server/tls/server.crt -noout -dates"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "rbac",
@@ -929,7 +956,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get sa -A -o jsonpath=\"{range .items[*]}{.metadata.namespace}/{.metadata.name} {.automountServiceAccountToken}{\\\"\\n\\\"}{end}\"",
           "check": "kubectl get pods -A -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.serviceAccountName}{\\\"\\n\\\"}{end}\""
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "admission-pss",
@@ -962,7 +990,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get validatingwebhookconfiguration -o yaml | grep -E \"failurePolicy|timeoutSeconds\"",
           "check": "kubectl -n kyverno get pod -o wide | grep -c admission"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "audit-log",
@@ -995,7 +1024,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "ls -lh /var/log/kubernetes/audit.log* | tail -5",
           "check": "grep -c \"Failed\" /var/log/kubernetes/audit.log"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "encryption-at-rest",
@@ -1028,7 +1058,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kube-system get pod -l component=kube-apiserver -o yaml | grep encryption-provider-config",
           "check": "ETCDCTL_API=3 etcdctl snapshot status /backup/etcd-latest.db --write-out=table"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "tls-pki",
@@ -1061,7 +1092,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "k3s certificate rotate --all --dry-run 2>/dev/null | head -10",
           "check": "kubectl get certificates -A --sort-by=.status.notAfter"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "network-policy",
@@ -1094,7 +1126,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n APP_NS get netpol -o yaml | grep -A8 egress",
           "check": "kubectl -n kube-system get pod -l k8s-app=kube-dns -o wide"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "sandbox",
@@ -1126,7 +1159,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get pods -A -o json | jq -r \".items[] | select(.spec.containers[].securityContext.privileged==true) | .metadata.name\"",
           "check": "kubectl auth can-i --as=system:authenticated create pods"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "cis-baseline",
@@ -1159,7 +1193,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kube-bench --benchmark k3s --json | jq -r \".Controls[].Tests[].Results[] | select(.status==\\\"FAIL\\\") | .test_number\"",
           "check": "git diff --exit-code docs/kube-bench/"
         }
-      ]
+      ],
+      "priority": "P0"
     },
     {
       "id": "idc-cloud",
@@ -1191,7 +1226,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "aws iam list-attached-role-policies --role-name K8S_NODES 2>/dev/null || true",
           "check": "aws cloudtrail get-trail-status --name CORP_TRAIL 2>/dev/null || true"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "physical-network",
@@ -1223,7 +1259,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "cat /proc/net/bonding/bond0 | grep -E \"Mode|MII Status\"",
           "check": "ping -M do -s 8972 NODE_IP -c 3"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "dns-ntp",
@@ -1256,7 +1293,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "chronyc sources -v | head -12",
           "check": "chronyc tracking | grep -E \"System time|Last offset\""
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "pki-ca",
@@ -1289,7 +1327,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "openssl crl -in ca.crl -noout -text | head -10",
           "check": "kubectl get secrets -A -o jsonpath=\"{range .items[?(@.type==\\\"kubernetes.io/tls\\\")]}{.metadata.namespace}/{.metadata.name}{\\\"\\n\\\"}{end}\""
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "terraform-iac",
@@ -1321,7 +1360,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "terraform plan -out=tfplan && terraform show -json tfplan | jq \".resource_changes | length\"",
           "check": "terraform plan -refresh-only -detailed-exitcode; echo $?"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "ansible-config",
@@ -1353,14 +1393,15 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "ansible-vault view group_vars/all/vault.yml | head -5",
           "check": "git grep -n \"credential\" -- ansible/ | head -10"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "os-image",
       "name": "节点黄金镜像",
       "group": "ext-supply",
       "role": "预装并加固的节点基础镜像。",
-      "tools": "Packer、不可变 OS、镜像签名",
+      "tools": "Packer、PXE/IPMI、不可变 OS、镜像签名",
       "upstream": "配置管理、补丁源",
       "downstream": "kubelet、containerd、OS 内核",
       "advice": "统一镜像、自动补丁流水线、镜像签名与启动校验。",
@@ -1386,7 +1427,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "sha256sum /var/lib/libvirt/images/k3s-golden.qcow2",
           "check": "grep -n \"digest\" vagrant/nodes.yml"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "fleet-management",
@@ -1419,7 +1461,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl --context CANARY get nodes -o wide",
           "check": "kubectl --context CANARY get pods -A | grep -c Running"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "upgrade-batches",
@@ -1451,7 +1494,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "k3s etcd-snapshot save --name pre-upgrade-$(date +%F)",
           "check": "k3s etcd-snapshot ls | tail -5"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "quota-capacity",
@@ -1484,7 +1528,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl top nodes; ETCDCTL_API=3 etcdctl endpoint status --write-out=table",
           "check": "df -h /var/lib/rancher/k3s/server/db"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "external-lb",
@@ -1516,7 +1561,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "dig +short API_LB",
           "check": "for i in 1 2 3; do curl -ks -o /dev/null -w \"%{http_code}\\n\" API_LB:6443/readyz; done"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "service-mesh",
@@ -1549,7 +1595,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get namespace -L istio-injection",
           "check": "kubectl get pods -A | grep -c \"istio-proxy\""
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "waf-ddos",
@@ -1582,7 +1629,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n ingress-nginx logs -l app.kubernetes.io/component=controller --tail=50 | grep -c 429",
           "check": "curl -s NODE_IP:30080/healthz"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "oidc-sso",
@@ -1614,7 +1662,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get configmap -n kube-system oidc -o yaml | grep -i lifetime",
           "check": "kubectl auth whoami --as=USER_ACCOUNT"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "serviceaccount-token",
@@ -1646,7 +1695,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl create token SA -n NS --duration=1h | cut -d. -f2 | base64 -d",
           "check": "kubectl get pod -n NS -o yaml | grep -A5 projected"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "workload-identity",
@@ -1678,7 +1728,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "aws iam get-role --role-name WORKLOAD_ROLE --query \"Role.AssumePolicyDocument\"",
           "check": "kubectl auth can-i --as=system:serviceaccount:NS:SA list secrets"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "policy-as-code",
@@ -1710,7 +1761,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get clusterpolicy -o yaml | grep validationFailureAction",
           "check": "kubectl apply --dry-run=server -f test-pod.yaml"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "data-classification",
@@ -1742,7 +1794,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get rolebindings -A | head -20",
           "check": "kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,SIZE:.status.capacity.storage"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "compliance-reporting",
@@ -1774,7 +1827,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get clusterpolicy -o yaml | grep -A3 exclude",
           "check": "git log --oneline -- policies/ | head -5"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "image-registry",
@@ -1807,7 +1861,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n NS get secret REGSEC -o jsonpath=\"{.data[\\\".dockerconfigjson\\\"]}\" | base64 -d | head -c 200",
           "check": "trivy image REGISTRY/APP:TAG --exit-code 1 --severity HIGH,CRITICAL"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "ci-pipeline",
@@ -1840,7 +1895,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl auth can-i --as=system:serviceaccount:CI_NS:CI_SA create deploy -n NS",
           "check": "git grep -n \"kubeconfig\" -- .github/ 2>/dev/null | head -5"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "signing-sbom",
@@ -1873,7 +1929,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "syft REGISTRY/APP:TAG -o spdx-json > sbom.spdx.json",
           "check": "cosign attest --predicate sbom.spdx.json --type spdx REGISTRY/APP:TAG"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "vuln-scan",
@@ -1905,7 +1962,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "trivy k8s --report summary cluster | head -30",
           "check": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.status.nodeInfo.kubeletVersion}{\\\"\\n\\\"}{end}\" | sort -u"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "runtime-detection",
@@ -1938,7 +1996,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n falco logs -l app=falcosidekick --tail=20",
           "check": "kubectl exec -it POD -- sh -c \"touch /etc/poc\" 2>&1 | head -3"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "kms",
@@ -1970,7 +2029,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n kms-system get clusterrolebinding -o yaml | head -30",
           "check": "kubectl auth can-i --as=system:serviceaccount:kms-system:sa get secrets"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "vault",
@@ -2002,7 +2062,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "vault read database/creds/readonly | head -10",
           "check": "vault list sys/leases/lookup/database/creds/readonly | head -10"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "sops-sealed",
@@ -2034,7 +2095,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n sealed-secrets get secret -o name | head -5",
           "check": "kubeseal --fetch-cert > sealed-cert.pem && openssl x509 -in sealed-cert.pem -noout -dates"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "secret-rotation",
@@ -2067,14 +2129,15 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl create token SA -n NS --duration=1h > /tmp/newtoken",
           "check": "kubectl --token=$(cat /tmp/newtoken) auth whoami"
         }
-      ]
+      ],
+      "priority": "P1"
     },
     {
       "id": "prometheus",
       "name": "指标系统",
       "group": "ext-observability",
       "role": "采集并长期保存指标供查询与告警。",
-      "tools": "Prometheus、Thanos、Mimir",
+      "tools": "Prometheus、Thanos、Mimir、Grafana",
       "upstream": "metrics-server、Exporter",
       "downstream": "告警、容量分析",
       "advice": "HA 双副本、长期存储、基数治理与联邦。",
@@ -2099,7 +2162,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n monitoring get cm prometheus-server -o yaml | grep -A4 bearerTokenFile",
           "check": "kubectl -n monitoring logs prometheus-0 --tail=20 | grep -i error"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "loki",
@@ -2131,7 +2195,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n logging get ds promtail -o yaml | grep -A4 audit",
           "check": "kubectl -n logging exec -it POD -- sh -c \"wget -qO- localhost:3100/loki/api/v1/labels\""
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "tracing",
@@ -2163,7 +2228,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n ingress-nginx get cm -o yaml | grep -i trace",
           "check": "curl -s -H \"traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\" APP/healthz"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "alertmanager",
@@ -2195,7 +2261,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n monitoring get secret alertmanager -o yaml | grep -i pager",
           "check": "amtool alert query --alertmanager.url=localhost:9093"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "slo",
@@ -2227,7 +2294,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get clusterpolicy -o yaml | grep -i \"burn\"",
           "check": "kubectl -n monitoring get prometheusrule -o yaml | grep -A3 BurnRate"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "backup-etcd",
@@ -2259,7 +2327,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get volumesnapshot -A",
           "check": "kubectl get volumesnapshotcontent -o yaml | grep -E \"readyToUse|restoreSize\""
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "offsite-dr",
@@ -2291,7 +2360,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get cm -n ops dr-policy -o yaml | grep -E \"rpo|rto\"",
           "check": "kubectl -n ops get job -o wide | grep dr"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "restore-drill",
@@ -2323,7 +2393,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n ops get cm drill-result -o yaml | grep -E \"rto|gaps\"",
           "check": "git log --oneline -- docs/k3s-peer-url-mismatch-recovery-runbook.md | head -3"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "chaos",
@@ -2355,7 +2426,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n chaos-testing describe chaos NETWORK_LOSS | tail -20",
           "check": "kubectl get pods -A | grep -c Running"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "helm-kustomize",
@@ -2387,7 +2459,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "grep -Rni \"password\\|token\" charts/*/values.yaml || true",
           "check": "helm template APP charts/APP | grep -i \"credential\" | head -5"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "argocd",
@@ -2419,7 +2492,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n argocd get appproject -o yaml | grep -A5 sourceNamespaces",
           "check": "argocd app history APP | tail -5"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "progressive",
@@ -2451,7 +2525,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl -n APP get rollout -o jsonpath=\"{.metadata.annotations}\"",
           "check": "kubectl -n APP describe rollout | grep -A5 Events"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "change-audit",
@@ -2484,7 +2559,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "argocd app list | grep -v Synced",
           "check": "kubectl get events -A --sort-by=.lastTimestamp | tail -10"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "oncall-runbook",
@@ -2516,7 +2592,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "grep -R \"last verified\" docs/runbooks/ | head -10",
           "check": "bash -n scripts/*.sh"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "sop-training",
@@ -2548,7 +2625,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get rolebinding -A | grep -i training",
           "check": "kubectl auth can-i --as=NEW_USER get pods -A"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "access-review",
@@ -2581,7 +2659,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl delete clusterrolebinding STALE_BINDING --dry-run=server",
           "check": "kubectl get clusterrolebindings | wc -l"
         }
-      ]
+      ],
+      "priority": "P2"
     },
     {
       "id": "finops",
@@ -2613,7 +2692,8 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
           "cmd": "kubectl get namespace -L owner,expires",
           "check": "kubectl get quota -A | grep -A5 \"budget\""
         }
-      ]
+      ],
+      "priority": "P2"
     }
   ],
   "edges": [
@@ -2895,7 +2975,9 @@ function visibleNodes(data, opts) {
     if (o.query) {
       var q = String(o.query).toLowerCase();
       if (n.name.toLowerCase().indexOf(q) === -1 &&
-          n.id.toLowerCase().indexOf(q) === -1) return false;
+          n.id.toLowerCase().indexOf(q) === -1 &&
+          String(n.tools || '').toLowerCase().indexOf(q) === -1 &&
+          String(n.role || '').toLowerCase().indexOf(q) === -1) return false;
     }
     if (o.gapsOnly) {
       var s = normalizeState(o.state);
@@ -2957,42 +3039,62 @@ function polarPoint(i, total, radius) {
 function renderNetwork(data, state, opts) {
   var o = opts || {};
   var nodes = visibleNodes(data, o);
-  var groups = (data && data.groups) || [];
+  var allGroups = (data && data.groups) || [];
+  var groups = allGroups.filter(function (g) {
+    return nodes.some(function (n) { return n.group === g.id; });
+  });
   var core = groups.filter(function (g) { return g.id.indexOf('core-') === 0; });
   var ext = groups.filter(function (g) { return g.id.indexOf('core-') !== 0; });
   var points = [];
   core.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, core.length, 27)}); });
   ext.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, ext.length, 43)}); });
   var lines = points.map(function (e) {
-    return '<line x1="50" y1="50" x2="' + e.p.x.toFixed(2) +
+    return '<line class="spoke-line" x1="50" y1="50" x2="' + e.p.x.toFixed(2) +
       '" y2="' + e.p.y.toFixed(2) + '" />';
   }).join('');
   var hubs = points.map(function (e) {
     var own = nodes.filter(function (n) { return n.group === e.g.id; });
-    var chips = own.length ? own.map(function (n) {
-      return compactNode(n, state, o);
-    }).join('') : '<span class="empty">无节点</span>';
+    var chips = own.map(function (n) { return compactNode(n, state, o); }).join('');
     var kind = e.g.id.indexOf('core-') === 0 ? 'core' : 'ext';
     return '<div class="net-hub ' + kind + '" data-hub="' + esc(e.g.id) +
       '" style="left:' + e.p.x.toFixed(2) + '%;top:' + e.p.y.toFixed(2) + '%">' +
       '<h4>' + esc(e.g.name) + '</h4><div class="hub-nodes">' + chips + '</div></div>';
   }).join('');
+  var pointOf = {};
+  points.forEach(function (e) { pointOf[e.g.id] = e.p; });
+  var groupOf = {};
+  ((data && data.nodes) || []).forEach(function (n) { groupOf[n.id] = n.group; });
   var ids = {};
   nodes.forEach(function (n) { ids[n.id] = true; });
   var edges = ((data && data.edges) || []).filter(function (e) {
     return ids[e.from] && ids[e.to];
+  });
+  var edgeSvg = '';
+  var edgeLabels = '';
+  edges.forEach(function (e, i) {
+    var a = pointOf[groupOf[e.from]];
+    var b = pointOf[groupOf[e.to]];
+    if (!a || !b) return;
+    var midX = (a.x + b.x) / 2;
+    var midY = (a.y + b.y) / 2 + ((i % 5) - 2) * 1.1;
+    edgeSvg += '<line class="edge-line" data-edge-kind="' + esc(e.kind) +
+      '" x1="' + a.x.toFixed(2) + '" y1="' + a.y.toFixed(2) +
+      '" x2="' + b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '" />';
+    edgeLabels += '<span class="net-edge-label" data-edge-kind="' + esc(e.kind) +
+      '" style="left:' + midX.toFixed(2) + '%;top:' + midY.toFixed(2) + '%">' +
+      esc(e.kind) + '</span>';
   });
   var edgeList = edges.map(function (e) {
     return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
       '</b><span>' + esc(e.to) + '</span></li>';
   }).join('');
   return '<div class="network">' +
-    '<div class="net-legend">内核 5 组 · 外围体系 12 域 · 边：提供 / 依赖 / 替代 / 兜底</div>' +
+    '<div class="net-legend">内核 5 组 · 外围体系 12 域 · 连线标注：提供 / 依赖 / 替代 / 兜底</div>' +
     '<svg class="network-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-    lines + '</svg>' +
+    lines + edgeSvg + '</svg>' +
     '<div class="net-core">集群内核</div>' +
     '<div class="net-tier core-tier">内核组件</div>' +
-    '<div class="net-tier ext-tier">外围体系</div>' + hubs +
+    '<div class="net-tier ext-tier">外围体系</div>' + hubs + edgeLabels +
     '<ul class="edges">' + edgeList + '</ul></div>';
 }
 
@@ -3104,7 +3206,13 @@ function renderDetail(node, state, viewOpts) {
 function renderChecklist(data, state, opts) {
   var s = normalizeState(state || safeGetState());
   var o = Object.assign({}, opts || {}, {state: s});
-  var nodes = filterNodes(data, o);
+  var rank = {P0: 0, P1: 1, P2: 2};
+  var nodes = filterNodes(data, o).slice().sort(function (a, b) {
+    var pa = rank[a.priority] == null ? 9 : rank[a.priority];
+    var pb = rank[b.priority] == null ? 9 : rank[b.priority];
+    if (pa !== pb) return pa - pb;
+    return String(a.name) < String(b.name) ? -1 : (String(a.name) > String(b.name) ? 1 : 0);
+  });
   var head = STATUS_VALUES.map(function (v) {
     return '<span class="enum">' + esc(v) + '</span>';
   }).join('');
@@ -3115,12 +3223,14 @@ function renderChecklist(data, state, opts) {
         '" value="' + esc(x) + '"' + (v === x ? ' checked' : '') + '> ' + esc(x) + '</label>';
     }).join('');
     var ref = referenceLabel(n, opts);
-    return '<tr data-node="' + esc(n.id) + '"><td>' + esc(n.name) +
+    return '<tr data-node="' + esc(n.id) + '"><td><span class="priority">' +
+      esc(n.priority || '待补') + '</span></td><td>' + esc(n.name) +
       ' <span class="ref-badge" data-ref="' + esc(ref) + '">参考：' + esc(ref) +
       '</span></td><td>' + cells + '</td></tr>';
   }).join('');
   return '<div class="checklist"><p class="enums">' + head +
-    '</p><table><tbody>' + rows + '</tbody></table></div>';
+    '</p><table><thead><tr><th>优先级</th><th>节点</th><th>现状</th></tr></thead><tbody>' +
+    rows + '</tbody></table></div>';
 }
 
 function exportChecklist(data, state) {
