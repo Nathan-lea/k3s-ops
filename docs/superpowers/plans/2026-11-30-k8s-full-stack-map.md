@@ -159,16 +159,15 @@ git commit -m "feat: add peripheral domains and edges to full-stack map"
 
 **Interfaces:**
 - Consumes: Task 3 的 `data` 与 `state`。
-- Produces: 纯函数 `renderLayered(data,state,opts)`、`renderNetwork(data,state,opts)`、`renderLifecycle(data,state,opts)`，均返回 HTML 字符串；`opts` 形如 `{tier:'minimal'|'full',group:'all'|group_id,query:'',gapsOnly:false}`；省略或默认 `opts` 时显示全部节点。
+- Produces: 纯函数 `renderLayered(data,state,opts)`、`renderNetwork(data,state,opts)`、`renderLifecycle(data,state,opts)`，均返回 HTML 字符串；`opts` 形如 `{tier:'minimal'|'full',group:'all'|group_id,query:'',gapsOnly:false,expanded:[ids],expandAll:bool,edgeOpen:{gid:bool}}`；省略或默认 `opts` 时三视图都只显示骨架（0 节点），`expandAll:true` 时显示全部节点。
 
 - [ ] **Step 1: 写失败的渲染测试**
 
 用 `python3` 抽出 `map-logic` 与 `map-data`，写临时 js 让 `node` 执行：定义全局 `data`/`state` 后调用三个渲染函数并断言：
-- 三个返回字符串都包含全部节点 `name`，且节点出现次数一致（同源、无复制）。
-- `renderLayered` 含 17 个组名（5 core + 12 ext）。
-- `renderNetwork` 含四种边标签（`提供/依赖/替代/兜底`）。
-- `renderLifecycle` 含 7 个阶段名。
-- `opts.group` 指定某域时只含该域节点；`opts.query` 命中子串时只含命中节点。
+- 默认参数下三个返回字符串都**不含**任何 `data-node=`（骨架首屏），但都含对应骨架：分层 17 个组名（5 core + 12 ext）、关系网 17 个 `data-hub` 且 45 条边说明在右侧、生命周期 7 个阶段名。
+- `expandAll:true` 时三个返回字符串都含全部节点 `name`，且节点出现次数一致（同源、无复制）。
+- 关系网虚线环与放射线必须在 `<svg class="network-svg">` 内部；`提供/依赖/替代/兜底` 四种边类型在右侧清单中体现。
+- `opts.group` / `opts.query` 指定时只含命中节点；单域/单阶段 `expanded` 只展开命中项。
 
 - [ ] **Step 2: 运行确认 RED**
 
@@ -177,7 +176,7 @@ Expected: FAIL（渲染函数未定义）
 
 - [ ] **Step 3: 实现三个渲染函数**
 
-按设计 §5.5 实现：分层地图按组铺开；关系网以集群为中心画 SVG 连线并按 `opts.group` 过滤；生命周期按 `stages` 分组。函数只拼字符串，不访问 `document`。空字段渲染文字"待补"。
+按设计 §5.5 与 §10 实现：三视图默认渲染骨架、0 节点；`expanded`/`expandAll` 控制展开；分层展开组横向铺满整行；关系网边说明放右侧并按源域分组（可逐组/全局折叠），环线与放射线在 SVG 内，同域边只入清单；生命周期按 `stages` 分组并支持阶段折叠。函数只拼字符串，不访问 `document`。空字段渲染文字"待补"。
 
 - [ ] **Step 4: 运行确认 GREEN**
 
