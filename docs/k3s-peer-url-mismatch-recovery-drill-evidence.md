@@ -36,7 +36,7 @@ preflight peer URL       = https://192.168.56.10:2380   (唯一)
 cm/after-snapshot        = TARGET-FRESH
 ```
 
-Token 对齐记录（明文不入库）：源 T0 token 与目标 `config.yaml` 的 `token:` 哈希一致；但目标 fresh etcd 重建后 `/var/lib/rancher/k3s/server/token` 被 k3s 改写为另一个值。**演练发现**：恢复命令的 `--token` 应以 `config.yaml` 的 `token`（即快照所属集群的 token）为准，不能只看 `server/token` 文件；runbook 已据此修正。
+Token 对齐记录（明文不入库）：演练为验证对齐，在目标 `config.yaml` **手工追加**了 `token:` 行（`config.yaml.j2` 只给非首节点生成该行，真实首节点拓扑没有）；该行与源 T0 token 哈希一致是这次手工编辑的结果，不是默认拓扑属性。目标 fresh etcd 重建后 `/var/lib/rancher/k3s/server/token` 被 k3s 改写为另一个值。**演练发现**：恢复命令的 `--token` 必须以灾前捕获的源 token 副本为准，既不能依赖首节点 `config.yaml`（无 `token:`），也不能只看被改写的 `server/token` 文件；runbook 已据此修正。
 
 ## 4. 负例复现：S2 未复现（设计 §6 STOP）
 
@@ -70,7 +70,7 @@ cm/after-snapshot        = NotFound
 
 目标恢复出的 webhook（标签 `webhook.kyverno.io/managed-by=kyverno`）：7 个 validating + 3 个 mutating webhookconfiguration。本轮未触发拦写，因此**未执行删除**；源集群 webhook 全程未改。若后续 S2 恢复中出现 `failed calling webhook ...` / `no endpoints available`，只在目标按标签删除。
 
-源侧清理 `peerurl-drill` namespace 时短暂被源 Kyverno `validate.kyverno.svc-fail` 拦住（`no endpoints available`）；按计划只等待 `kyverno-svc` endpoints 就绪后重试，第 4 次成功，**未**对源删除 webhook 或缩容控制器。删除前 `cm/after-snapshot` 仍为 T1 值（会变，见 §2），证明源从未被 restore。
+源侧清理 `peerurl-drill` namespace 时短暂被源 Kyverno `validate.kyverno.svc-fail` 拦住（`no endpoints available`）；按计划只等待 `kyverno-svc` endpoints 就绪后重试，第 4 次成功（重试次数会变），**未**对源删除 webhook 或缩容控制器。删除前 `cm/after-snapshot` 仍为 T1 值（会变，见 §2），证明源从未被 restore。
 
 ## 6. AC 判定
 
@@ -78,10 +78,10 @@ cm/after-snapshot        = NotFound
 |---|---|---|
 | AC0 隔离前置 | PASS | `<TEMP>` 仓库外无 `.git`；目标 VM 名唯一无残留；源两台 poweroff；仓库文件未改 |
 | AC1 T0 证据 | PASS | 两源 VM 同启、等 Kyverno endpoints 非空后写 marker；快照+sha256 留 `<TEMP>`；采完两台停机 |
-| AC2 目标身份/token | PASS（附注） | node-name/IP/版本一致；config token 与源 token 哈希一致；`server/token` 被 k3s 改写，见 §3 |
+| AC2 目标身份/token | PASS（附注） | node-name/IP/版本一致；config token 与源 token 哈希一致（演练手工写入，见 §3）；`server/token` 被 k3s 改写 |
 | AC3 S2 复现 | FAIL / NOT REPRODUCED | 裸 reset 后 `/readyz=ok`、无 mismatch 日志，按 §6 STOP |
 | AC4 Runbook 恢复有效 | N/A | 未触发 S2，未执行恢复命令 |
-| AC5 对象回到快照时点 | PASS | `baseline` 为 T0 值、`after-snapshot` NotFound |
+| AC5 对象回到快照时点 | PASS（来自裸 reset，非 runbook 恢复） | `baseline` 为 T0 值、`after-snapshot` NotFound |
 | AC6 未绕过守卫 | PASS | 全程未用 `-p` / `allow_peer_url_mismatch`；runbook 明令禁止 |
 | AC7 文档闭环 | PASS | runbook + 本证据入库；升级 runbook §0/§7C/§8 加交叉链接；本地 backlog 更新 |
 | AC8 清理完成 | PASS | 目标 VM 销毁、`<TEMP>` 删除、无 `k3s-peerurl-*` 残留；源两节点 Ready；源侧临时 namespace 删除；`git status` 无意外残留 |
@@ -96,4 +96,5 @@ cm/after-snapshot        = NotFound
 - 恢复耗时含排障，非生产 RTO 基准。
 - etcd restore **不回滚 PV 数据**；PV 边界实证见 `docs/backup/isolated-etcd-restore-drill.md`。
 - `-p` / `allow_peer_url_mismatch=true` 是守卫绕过开关，**不是修复手段**；runbook 明确禁止。
+- 已批准的 `docs/superpowers/specs/2026-11-30-peer-url-mismatch-recovery-design.md` 与计划文档中 `TOKEN=$(cat /var/lib/rancher/k3s/server/token)` 的写法已被本演练结果推翻（该路径在目标会被 k3s 改写；首节点 config.yaml 也没有 `token:`）。这两份文件作为历史审批记录保留；后续任何变体演练以修正后的 runbook 的“灾前源 token 副本”为准。
 - 升级整体仍 NO-GO（ingress-nginx 1.31、多 server/PV 语义、真实升级窗口未完成）；本轮只交付 peer URL mismatch 的人工依据与隔离证据。

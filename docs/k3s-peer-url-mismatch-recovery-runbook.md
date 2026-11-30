@@ -27,23 +27,23 @@ sudo k3s server --cluster-reset --cluster-reset-restore-path=<snapshot-path>
 
 注意本项目的参数来源：`/etc/systemd/system/k3s.service` 只有 `--config /etc/rancher/k3s/config.yaml`，没有 `--node-ip` 等 CLI 参数；`config.yaml.j2` 也不配置 `flannel-iface`（首节点没有 `token:`）。因此 `ansible/playbooks/k3s-restore.yml` 中从 service 文件 awk 提取参数的逻辑在本项目是空转；**不要照抄 service 文件**。引导参数必须读 `config.yaml`。
 
-token 来源以**快照所属集群的 token**为准：优先读目标 `config.yaml` 的 `token:`，或用灾前从源 `/var/lib/rancher/k3s/server/token` 捕获的副本（内容不入库）。演练发现：目标 fresh etcd 重建后 `/var/lib/rancher/k3s/server/token` 可能被 k3s 改写为另一个值，把它当唯一凭据会让恢复因 token 不一致失败。
+token 来源必须是**灾前从源 `/var/lib/rancher/k3s/server/token` 捕获并妥善保存的副本**（内容不入库，恢复前放到目标的一次性路径，用完删除）。本项目的 `config.yaml.j2` 只在非首节点写 `token:`，首节点的 `config.yaml` **没有** `token:` 行；不能用 `grep '^token:' config.yaml` 取 token（会得到空值）。演练发现：目标 fresh etcd 重建后 `/var/lib/rancher/k3s/server/token` 可能被 k3s 改写为另一个值，把它当唯一凭据会让恢复因 token 不一致失败。演练中曾为验证对齐在目标 `config.yaml` 手工追加 `token:`，那是演练特有的改动，不是生产拓扑前提。
 
 负例复现注意：隔离演练中 k3s 即使未传 `--config` 仍会读取默认 `/etc/rancher/k3s/config.yaml`（node-name / node-ip 均来自该文件）。因此“裸 `cluster-reset` 必然产生 NAT peer URL”不是通用前提；若裸命令后 `/readyz=ok`，按 STOP 规则记录，不要强行制造失败。
 
 ## S2 恢复步骤
 
-1. **读参数**：在目标上读出 `node-ip`、`advertise-address`（来自 `/etc/rancher/k3s/config.yaml`）与快照所属集群的 token（优先 `config.yaml` 的 `token:`，或灾前捕获的源 token 副本；仅用于本次命令，不写入任何入库文档）。不要把可能被 k3s 改写的 `/var/lib/rancher/k3s/server/token` 当作唯一凭据。没有配置 `flannel-iface` 就不要臆造该参数。
+1. **读参数**：在目标上读出 `node-ip`、`advertise-address`（来自 `/etc/rancher/k3s/config.yaml`）；token 取灾前捕获的源 token 副本（本步骤前放到目标的一次性路径 `<source-token-copy>`，用完删除，不写入任何入库文档）。若目标 `config.yaml` 恰有 `token:` 行，只能与源副本交叉校验，不能替代它；首节点默认没有该行。不要把可能被 k3s 改写的 `/var/lib/rancher/k3s/server/token` 当作唯一凭据。没有配置 `flannel-iface` 就不要臆造该参数。
 2. **保留现场**：`sudo systemctl stop k3s`；把当前 `/var/lib/rancher/k3s/server/db/etcd` 改名为唯一的 `etcd.bak.peerurl-failed-<epoch>`，记录 journal 中的 `Found ... expect ...` 片段；不要在未备份 db 的情况下重试。
 3. **从同一快照重做恢复**：用原快照执行权威命令，显式带上第 1 步的参数：
 
    ```bash
-   sudo sh -c 'TOKEN=$(sudo grep "^token:" /etc/rancher/k3s/config.yaml | cut -d" " -f2); \
+   sudo sh -c 'TOKEN=$(cat <source-token-copy>); \
      k3s server --cluster-reset --cluster-reset-restore-path=<snapshot-path> \
      --node-ip=<node-ip> --advertise-address=<node-ip> --token="$TOKEN"'
    ```
 
-   `--node-ip` / `--advertise-address` 取第 1 步读到的真实值；`TOKEN` 取第 1 步认定的快照所属集群 token（无 `token:` 配置时用灾前捕获的源 token 副本）；不得加绕过守卫的开关。
+   `--node-ip` / `--advertise-address` 取第 1 步读到的真实值；`<source-token-copy>` 是第 1 步的灾前源 token 副本（首节点 `config.yaml` 没有 `token:`，不要从它取值）；不得加绕过守卫的开关。
 4. **启动并重拉 kubeconfig**：`sudo systemctl start k3s`；`cluster-reset` 会替换 CA，旧的 kubeconfig 会报 `x509: certificate signed by unknown authority`，必须从目标重新拉取 `/etc/rancher/k3s/k3s.yaml` 并把 `127.0.0.1` 换成节点 IP，再用新 kubeconfig 等 `/readyz` → `ok`。
 5. **条件清理目标 webhook**：快照可能把 Kyverno `failurePolicy=Fail` webhook 带进目标。若读对象报 `failed calling webhook ...` / `no endpoints available`，**仅在目标**按标签删除：
 
