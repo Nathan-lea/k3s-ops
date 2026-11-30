@@ -191,6 +191,8 @@ emit(bool(re.search(r'\.status-badge\[data-status="不适用"\][^{]*\{[^}]*backg
      '不适用状态为灰实心（区别于未评估灰空心）')
 for term in ['PXE', 'IPMI', 'Grafana']:
     emit(term in html, '外围域枚举含 %s' % term)
+emit('data-edge-group-toggle' in boot, 'map-boot 处理边分组折叠')
+emit('.edge-group.collapsed .edge-rows' in css, '边分组收缩样式存在')
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
 emit('手动选择上方文本' in boot, '导出失败时提示手动复制')
 emit('finally {' in boot and 'removeChild(ta)' in boot, '导出的临时 textarea 必定清理')
@@ -269,6 +271,18 @@ emit((collapsedNetwork.match(/data-edge-key=/g) || []).length >= data.edges.leng
      '边行与连线共享 key', '实际 ' + (collapsedNetwork.match(/data-edge-key=/g) || []).length);
 emit((renderNetwork(data, state, {expandAll: true}).match(/data-node=/g) || []).length === data.nodes.length,
      '关系网全部展开含全部节点');
+var svgMatch = collapsedNetwork.match(/<svg class="network-svg"[^>]*>([\s\S]*?)<\/svg>/);
+emit(!!svgMatch && (svgMatch[1].match(/<circle class="ring"/g) || []).length === 2,
+     '内外两层虚线环绘制在 SVG 内',
+     svgMatch ? '实际 ' + (svgMatch[1].match(/<circle class="ring"/g) || []).length : '未找到 SVG');
+emit(!!svgMatch && (svgMatch[1].match(/<line class="spoke-line"/g) || []).length === data.groups.length,
+     '中心到域的放射线绘制在 SVG 内',
+     svgMatch ? '实际 ' + (svgMatch[1].match(/<line class="spoke-line"/g) || []).length : '未找到 SVG');
+emit(collapsedNetwork.indexOf('<div class="net-canvas"><circle') === -1,
+     '环线未错放在 SVG 外');
+emit(data.groups.filter(function (g) {
+  return collapsedNetwork.indexOf('data-edge-group-toggle="' + g.id + '"') !== -1;
+}).length > 1, '右侧边分组有展开/收缩按钮');
 var kinds = ['提供', '依赖', '替代', '兜底'];
 emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
 var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
