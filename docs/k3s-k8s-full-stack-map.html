@@ -43,6 +43,7 @@ a { color: #58a6ff; }
 .group-skeleton { border: 1px solid #30363d; border-radius: 6px; background: #161b22; overflow: hidden; }
 .group-skeleton.core { border-color: #1f6feb; }
 .group-skeleton.ext { border-color: #9e6a03; }
+.group-skeleton.open { grid-column: 1 / -1; }
 .group-skeleton.open { box-shadow: 0 0 0 1px #58a6ff; }
 .group-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 12px; }
 .group-head:hover { background: #21262d; }
@@ -85,6 +86,7 @@ a { color: #58a6ff; }
 .net-hover-label { position: absolute; z-index: 7; transform: translate(-50%, -50%); padding: 1px 5px; border: 1px solid #d29922; border-radius: 4px; background: #0d1117; color: #e6edf3; font-size: 10px; white-space: nowrap; pointer-events: none; display: none; }
 .edge-side { flex: 0 0 320px; height: 620px; overflow: auto; border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; }
 .edge-side > h3 { margin: 0 0 6px; font-size: 13px; color: #79c0ff; }
+.edge-side > h3 button { margin-left: 8px; padding: 2px 8px; font-size: 11px; }
 .net-legend { margin: 0 0 10px; color: #8b949e; font-size: 11px; }
 .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 8px; }
 .legend-dot.kind-提供 { background: #79c0ff; }
@@ -3101,6 +3103,11 @@ function groupToggleButton(ex, groups) {
     '<span class="hint">已展开 ' + ex.count() + ' / ' + groups.length + ' 域</span>';
 }
 
+/* 边说明折叠按钮：只要有组处于收缩态，点击就展开全部 */
+function edgeToggleOpens(states) {
+  return states.some(function (s) { return !s; });
+}
+
 function renderLayered(data, state, opts) {
   var o = opts || {};
   var nodes = visibleNodes(data, o);
@@ -3213,8 +3220,13 @@ function renderNetwork(data, state, opts) {
       ' → ' + esc(nameOf[e.to]) + '</span><b>' + esc(e.kind) + '</b></div>');
   });
 
+  var edgeOpen = normalizeState(o.edgeOpen);
+  var edgeClosed = 0;
   var side = allGroups.filter(function (g) { return rowsByGroup[g.id]; }).map(function (g) {
-    return '<section class="edge-group" data-edge-group="' + esc(g.id) + '">' +
+    var closed = edgeOpen[g.id] === false;
+    if (closed) edgeClosed += 1;
+    return '<section class="edge-group' + (closed ? ' collapsed' : '') +
+      '" data-edge-group="' + esc(g.id) + '">' +
       '<h4 data-edge-group-toggle="' + esc(g.id) + '"><span class="edge-chevron">▾</span>' +
       esc(g.name) + ' · ' + rowsByGroup[g.id].length + ' 条</h4>' +
       '<div class="edge-rows">' + rowsByGroup[g.id].join('') + '</div></section>';
@@ -3234,7 +3246,9 @@ function renderNetwork(data, state, opts) {
     '<div class="net-tier core-tier">内核组件</div>' +
     '<div class="net-tier ext-tier">外围体系</div>' +
     '<div class="net-hover-label"></div>' + hubs + '</div></div>' +
-    '<aside class="edge-side"><h3>边说明 · 按源域分组</h3>' +
+    '<aside class="edge-side"><h3>边说明 · 按源域分组' +
+    '<button type="button" data-action="toggle-edge-groups">' +
+    (edgeClosed ? '展开全部' : '收缩全部') + '</button></h3>' +
     '<p class="net-legend">图例：<span class="legend-dot kind-提供"></span>提供' +
     '<span class="legend-dot kind-依赖"></span>依赖' +
     '<span class="legend-dot kind-替代"></span>替代' +
@@ -3394,7 +3408,7 @@ function exportChecklist(data, state) {
   var stateKey = STATE_KEY;
   var ui = {level: 'L1', view: 'layered', tier: 'full', group: 'all',
             query: '', gapsOnly: false, selected: null, expanded: {},
-            pan: {x: 0, y: 0, s: 1}};
+            edgeOpen: {}, pan: {x: 0, y: 0, s: 1}};
 
   function allExpanded() {
     return data.groups.length > 0 && data.groups.every(function (g) {
@@ -3402,10 +3416,14 @@ function exportChecklist(data, state) {
     });
   }
 
+  function edgeIsOpen(gid) {
+    return ui.edgeOpen[gid] !== false;
+  }
+
   function opts() {
     var o = {tier: ui.tier, group: ui.group, query: ui.query,
              gapsOnly: ui.gapsOnly, expanded: ui.expanded,
-             expandAll: allExpanded()};
+             edgeOpen: ui.edgeOpen, expandAll: allExpanded()};
     if (ui.gapsOnly) o.state = state;
     return o;
   }
@@ -3493,10 +3511,21 @@ function exportChecklist(data, state) {
     });
   }
 
+  function syncEdgeToggle() {
+    var btn = app.querySelector('[data-action="toggle-edge-groups"]');
+    if (!btn) return;
+    var boxes = app.querySelectorAll('.edge-group');
+    var anyClosed = [].some.call(boxes, function (b) {
+      return b.classList.contains('collapsed');
+    });
+    btn.textContent = anyClosed ? '展开全部' : '收缩全部';
+  }
+
   function render() {
     app.innerHTML = toolbar() + body();
     applyPan();
     syncFocus();
+    syncEdgeToggle();
   }
 
   function setStatus(id, value) {
@@ -3548,8 +3577,13 @@ function exportChecklist(data, state) {
   app.addEventListener('click', function (ev) {
     var t;
     if ((t = closest(ev.target, 'data-edge-group-toggle'))) {
+      var gid = t.getAttribute('data-edge-group-toggle');
       var groupBox = t.parentNode;
-      if (groupBox && groupBox.classList) groupBox.classList.toggle('collapsed');
+      ui.edgeOpen[gid] = !edgeIsOpen(gid);
+      if (groupBox && groupBox.classList) {
+        groupBox.classList.toggle('collapsed', !edgeIsOpen(gid));
+      }
+      syncEdgeToggle();
       return;
     }
     if ((t = closest(ev.target, 'data-group-toggle'))) {
@@ -3577,6 +3611,18 @@ function exportChecklist(data, state) {
     }
     if ((t = closest(ev.target, 'data-action'))) {
       var action = t.getAttribute('data-action');
+      if (action === 'toggle-edge-groups') {
+        var boxes = app.querySelectorAll('.edge-group');
+        var states = [].map.call(boxes, function (b) {
+          return !b.classList.contains('collapsed');
+        });
+        var openAll = edgeToggleOpens(states);
+        boxes.forEach(function (b) {
+          ui.edgeOpen[b.getAttribute('data-edge-group')] = openAll;
+          b.classList.toggle('collapsed', !openAll);
+        });
+        syncEdgeToggle(); return;
+      }
       if (action === 'toggle-groups') {
         if (allExpanded()) ui.expanded = {};
         else data.groups.forEach(function (g) { ui.expanded[g.id] = true; });

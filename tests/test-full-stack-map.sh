@@ -192,6 +192,8 @@ emit(bool(re.search(r'\.status-badge\[data-status="不适用"\][^{]*\{[^}]*backg
 for term in ['PXE', 'IPMI', 'Grafana']:
     emit(term in html, '外围域枚举含 %s' % term)
 emit('data-edge-group-toggle' in boot, 'map-boot 处理边分组折叠')
+emit('toggle-edge-groups' in boot, 'map-boot 处理边说明全部折叠')
+emit('.group-skeleton.open { grid-column: 1 / -1; }' in css, '分层地图展开组横向铺满整行')
 emit('.edge-group.collapsed .edge-rows' in css, '边分组收缩样式存在')
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
 emit('手动选择上方文本' in boot, '导出失败时提示手动复制')
@@ -283,6 +285,16 @@ emit(collapsedNetwork.indexOf('<div class="net-canvas"><circle') === -1,
 emit(data.groups.filter(function (g) {
   return collapsedNetwork.indexOf('data-edge-group-toggle="' + g.id + '"') !== -1;
 }).length > 1, '右侧边分组有展开/收缩按钮');
+emit(collapsedNetwork.indexOf('data-action="toggle-edge-groups"') !== -1 &&
+     collapsedNetwork.indexOf('收缩全部') !== -1,
+     '右侧边说明有单按钮收缩/展开全部');
+var edgeClosed = renderNetwork(data, state, {edgeOpen: {'ext-infra': false}});
+emit(edgeClosed.indexOf('class="edge-group collapsed" data-edge-group="ext-infra"') !== -1,
+     '单个边分组可预置为收缩');
+emit(edgeToggleOpens([false, false]) === true &&
+     edgeToggleOpens([true, false]) === true &&
+     edgeToggleOpens([true, true]) === false,
+     '只要存在收缩组，按钮就展开全部');
 var kinds = ['提供', '依赖', '替代', '兜底'];
 emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
 var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
