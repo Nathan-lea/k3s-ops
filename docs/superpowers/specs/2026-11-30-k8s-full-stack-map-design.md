@@ -48,6 +48,7 @@
 - 默认且权威的参考档为**正规军**。
 - 另设"最小可用"作为辅助视角，用于回答"先补哪一步"，**不得**替代正规军基准。
 - "你的现状"是一维独立状态，不混入参考档。
+- 本设计决定：每个节点带 `tier` 字段，`minimal` = 最小可用也应具备，`full` = 仅正规军要求。切到"最小可用"时 `full` 节点显示为"不适用"；切到"正规军"时全部节点均为"应有"。参考档状态由 `tier` 派生，不单独 authored。
 
 ### 5.2 内核层（第 0 层，集群自身）
 
@@ -61,13 +62,15 @@
 
 ### 5.3 外围体系（12 域）
 
-基础设施（机房/云、网络、DNS、NTP、PKI/CA）、供应与配置管理（Terraform/Ansible/PXE/IPMI/GitOps）、镜像与制品供应链（Harbor/CI/签名/SBOM）、流量入口与网络（Ingress/Gateway/LB/Mesh/external-dns）、身份与权限（OIDC/SSO/ServiceAccount/Workload Identity）、安全治理（策略即代码/PSA/审计/合规基线）、镜像与运行时安全（Trivy/Grype/cosign/Falco/seccomp）、密钥与机密（KMS/Vault/SOPS/Sealed/External Secrets/轮转）、可观测性（Prometheus/Thanos/Loki/Tempo/Grafana/Alertmanager/SLO）、数据保护与韧性（etcd 快照/Velero/异地/灾备/演练/RPO-RTO/混沌）、交付与变更（Helm/Kustomize/ArgoCD/渐进发布/升级/变更审计）、组织与流程（on-call/runbook/SOP/权限审批/培训/FinOps）。
+基础设施（机房/云、网络、DNS、NTP、PKI/CA）、供应与配置管理（Terraform/Ansible/PXE/IPMI/GitOps）、多集群与容量（舰队/升级批次/配额）、流量入口与网络（Ingress/Gateway/LB/Mesh/external-dns）、身份与权限（OIDC/SSO/ServiceAccount/Workload Identity）、安全治理（策略即代码/PSA/审计/合规基线）、供应链与运行时安全（镜像仓库/Trivy/Grype/cosign/SBOM/Falco/seccomp）、密钥与机密（KMS/Vault/SOPS/Sealed/External Secrets/轮转）、可观测性（Prometheus/Thanos/Loki/Tempo/Grafana/Alertmanager/SLO）、数据保护与韧性（etcd 快照/Velero/异地/灾备/演练/RPO-RTO/混沌）、交付与变更（Helm/Kustomize/ArgoCD/渐进发布/升级/变更审计）、组织与流程（on-call/runbook/SOP/权限审批/培训/FinOps）。共 **12 域**，与上面三视图原型一致。
 
-> 本设计决定：原先 12 域里的"集群运行时 HA"改由第 0 层承载；外围对应位置改为"多集群与容量（舰队/升级批次/配额）"，避免两层重复。
+> 本设计决定：原先 12 域里的"集群运行时 HA"改由第 0 层承载；外围对应位置改为"多集群与容量（舰队/升级批次/配额）"，避免两层重复。构建者指出枚举与此前说明不一致，现已把该域写进上面的正式枚举。
 
 ### 5.4 节点字段（每节点必填）
 
 作用、主流工具、上游依赖、下游影响、你的现状、建议补法、证据链接、常见坑。任一字段缺失时页面要显式标注"待补"，不允许静默空白。
+
+本设计决定："你的现状"字段不预置教学集群样本值——读者环境各不相同，预填会误导。首次打开为"未评估"（第五种状态，灰色空心 + 文字标签），只在读者勾选后写入本机；"只看缺口"把"未评估""未覆盖""部分"一并视为待处理。
 
 ### 5.5 三视图与三级下钻
 
@@ -79,7 +82,11 @@
 
 ### 5.6 状态语义
 
-绿=已覆盖，黄=部分/待加固，红=缺失，灰=不适用。参考档状态与读者自查状态分列显示，不混色。
+绿=已覆盖，黄=部分/待加固，红=缺失，灰实心=不适用；读者自查另有"未评估"=灰空心 + 文字标签。参考档状态与读者自查状态分列显示，不混色、不共用同一枚举。
+
+本设计决定：证据链接只允许指向仓库中**已跟踪**的文件；本地排除文件（如 `docs/tutorial-review-backlog.md`）不设链接，相关注意事项直接写在节点正文并标注"本地清单（不入库）"。结构测试额外断言每个 `href` 解析到已跟踪文件。
+
+本设计决定：同一概念（Ingress/Gateway、证书/TLS、审计/PSA、etcd 快照、Trivy 等）只有一个规范节点，带 `contexts` 标签标明它出现在哪些层/域/阶段；各视图按 `contexts` 过滤展示，不复制节点，自查状态按规范节点唯一键存储，保证三视图同源。
 
 ## 6. 交互与视觉（本设计已决定）
 
