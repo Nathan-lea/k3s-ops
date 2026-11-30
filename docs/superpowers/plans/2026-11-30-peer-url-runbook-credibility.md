@@ -218,6 +218,8 @@ kubectl get nodes -o wide
 
 Expected（Task 2 设计的“预期不一致”定义）：恢复后 member 数 ≠ 快照中的 2（典型为只剩 1 投票成员），或 server-2 开起来后无法 rejoin/保持 NotReady；即使 `/readyz=ok` 但成员静默塌缩仍算预期不一致。若出现“2 成员都健康且 server-2 能 rejoin”，按 STOP 条件处理：记录边界未被证实，**不**写“已实证 STOP 正确”，不伪造失败。用完删 `$T/source.token`。
 
+> 执行备注：Step 1/3 中的 `k3s etcdctl member list` 在 k3s `v1.30.14+k3s2` 上不可用（无 `etcdctl` 子命令）；实测替代方案为 `apt-get install -y etcd-client` 后用 `/usr/bin/etcdctl` 配 k3s TLS 三件套做成员观测，详见 `docs/k3s-peer-url-multi-server-boundary-evidence.md` §5。
+
 - [ ] **Step 4: 写证据并提交**
 
 创建 `docs/k3s-peer-url-multi-server-boundary-evidence.md`，写清：隔离新建集群、非源派生；一次真实样例（会变）；成员数与 rejoin 双重观测；结论限定为“本 runbook 不适用多 server / quorum，遇事 STOP 并走应用层备份重建”；明确未研究成员变更/quorum 修复、不外推生产 HA 与升级窗口。

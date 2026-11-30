@@ -2,7 +2,7 @@
 
 > 日期：2026-11-30
 > 依据：`docs/superpowers/specs/2026-11-30-peer-url-runbook-credibility-design.md`、计划 `docs/superpowers/plans/2026-11-30-peer-url-runbook-credibility.md`
-> 结论摘要：S1 在 `.10` 恢复目标上确实触发 preflight fail-fast，且快照 db 与节点数据目录均未被改动。随后在**另一台全新隔离目标**上，用与快照 peer URL 对齐的显式引导参数和灾前 token 副本，从同一快照恢复成功：`/readyz=ok`、marker 回到快照时点、快照后标记消失、db peer URL 唯一、重启后仍稳定。因此**隔离单节点 lab 证明身份/IP 可安全对齐**；该结论只适用于单节点隔离 lab，不外推到多 server/quorum 或真实升级窗口。源 VM 全程关机，源侧未改。
+> 结论摘要：S1 在 `.10` 恢复目标上确实触发 preflight fail-fast，且快照 db 与节点数据目录均未被改动。随后在**另一台全新隔离目标**上，用与快照 peer URL 对齐的显式引导参数和灾前 token 副本，从同一快照恢复成功：`/readyz=ok`、marker 回到快照时点、快照后标记消失、db peer URL 唯一；重启后 `/readyz` / `baseline` / peer URL 仍稳定（快照后标记未在重启后重复核对）。因此**隔离单节点 lab 证明身份/IP 可安全对齐**；该结论只适用于单节点隔离 lab，不外推到多 server/quorum 或真实升级窗口。源 VM 全程关机，源侧未改。
 
 ## 1. 环境与隔离不变量
 
@@ -67,7 +67,7 @@ sudo systemctl start k3s
 | `cm/after-snapshot` | `T1-new`（在快照内，故应存在） |
 | `cm/post-snapshot` | NotFound（快照后创建的标记被丢弃） |
 | db 内 peer URL | 唯一 `https://192.168.56.11:2380` |
-| `systemctl restart k3s` 后 | `/readyz=ok`，`cm/baseline=T0-old`，peer URL 仍唯一 |
+| `systemctl restart k3s` 后 | `/readyz=ok`，`cm/baseline=T0-old`，peer URL 仍唯一（`cm/post-snapshot` 的 NotFound 在恢复时已核对，重启后未重复核对） |
 
 计划原文的「`after-snapshot` NotFound」与采集顺序矛盾（该 marker 在快照前创建）；为验证“快照后标记消失”，在目标补建 `cm/post-snapshot` 后从**同一快照**重做一次恢复，确认它被丢弃。这一点已计入 Task 2 的 Ruling。
 
@@ -83,4 +83,4 @@ sudo systemctl start k3s
 ## 6. 源侧与清理
 
 - 源 VM 演练期间均为 `poweroff`，未执行 `--cluster-reset`、未移动 `server/db`、未删除 webhook、未缩容 Kyverno。
-- 清理顺序：对齐目标 VM → `<TEMP>` → 确认 IP 空闲 → 源 VM 恢复 → 源侧零影响核对（留到多 server 演练 Task 3 统一执行）。
+- 清理顺序：对齐目标 VM → `<TEMP>` → 确认 IP 空闲；源 VM 恢复与源侧零影响核对留到多 server 演练 Task 3 统一执行。

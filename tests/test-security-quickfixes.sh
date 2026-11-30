@@ -219,5 +219,54 @@ else
   bad "大写/混合大小写脱敏失败：console=${console10} file=${file10}"
 fi
 
+section "11. 信号清理的 rm 只应执行一次"
+COUNT_BIN="${T}/countbin"
+mkdir -p "${COUNT_BIN}"
+REAL_RM="$(command -v rm)"
+RM_CALL_LOG="${T}/rm-calls.log"
+: > "${RM_CALL_LOG}"
+cat > "${COUNT_BIN}/vagrant" <<'EOF'
+#!/bin/bash
+if [ "${1:-}" = "ssh" ]; then sleep 5; fi
+printf '%s\n' 'apiVersion: v1' 'kind: Config' 'clusters: []' 'server: https://127.0.0.1:6443'
+EOF
+cat > "${COUNT_BIN}/rm" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "${RM_CALL_LOG}"
+exec "${REAL_RM}" "$@"
+EOF
+chmod +x "${COUNT_BIN}/vagrant" "${COUNT_BIN}/rm"
+DEST_COUNT="${T}/kubeconfig-count"
+RM_CALL_LOG="${RM_CALL_LOG}" REAL_RM="${REAL_RM}" PATH="${COUNT_BIN}:${PATH}" LOG_DIR="${LOG_DIR}" \
+  "${PROJECT_DIR}/scripts/get-kubeconfig.sh" server-1 "${DEST_COUNT}" >/dev/null 2>&1 &
+count_pid=$!
+sleep 1
+kill -TERM "${count_pid}" 2>/dev/null || true
+wait "${count_pid}" 2>/dev/null || true
+rm_calls="$(grep -c 'kubeconfig-count.tmp' "${RM_CALL_LOG}" 2>/dev/null || true)"
+if [ "${rm_calls}" -eq 1 ] && [ ! -e "${DEST_COUNT}" ] \
+   && ! compgen -G "${DEST_COUNT}.tmp.*" >/dev/null; then
+  ok "SIGTERM 后清理仅调用一次 rm"
+else
+  bad "SIGTERM 后 rm 调用 ${rm_calls} 次（期望 1），残留：$(compgen -G "${DEST_COUNT}.tmp.*" || true)"
+fi
+
+section "12. 所有日志函数的 console 回显都必须脱敏"
+console12="$(LOG_DIR="${LOG_DIR}" bash -c '
+source "$1/lib/logging.sh"
+log_warn "$2"
+log_error "$2"
+log_debug "$2"
+log_cmd "$2" true
+log_mark "$2"
+' _ "${PROJECT_DIR}" "${mixed_input}" 2>&1)"
+redacted12="$(grep -o 'TOKEN=\*\*\*\*\*' <<<"${console12}" | wc -l)"
+if ! grep -qE 'UPPERCASE_abc|UPPER2abc|MiXeDabc|AbCabc' <<<"${console12}" \
+   && [ "${redacted12}" -ge 5 ]; then
+  ok "warn/error/debug/cmd/mark 的 console 均已脱敏"
+else
+  bad "部分日志函数 console 仍含明文（脱敏计数=${redacted12}）：${console12}"
+fi
+
 assert_repo_untouched "安全快修测试"
 finish "test-security-quickfixes"

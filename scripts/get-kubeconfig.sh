@@ -22,8 +22,24 @@ log_info "Fetching kubeconfig from ${SERVER_HOST}..."
 TMP_KUBECONFIG="$(mktemp "${KUBECONFIG_DEST}.tmp.XXXXXX")"
 chmod 600 "${TMP_KUBECONFIG}"
 # 信号/异常退出也要清掉 0600 临时文件，避免残留被隐私钩子拦下。
-cleanup_tmp() { rm -f "${TMP_KUBECONFIG}"; exit 1; }
-trap cleanup_tmp EXIT HUP INT TERM
+# EXIT 陷阱与信号陷阱分开：信号处理器先解绑全部陷阱再退出，避免 exit 再次
+# 触发 EXIT 陷阱导致 rm 执行两次；退出码沿用 128+signum。
+cleanup_tmp() { rm -f "${TMP_KUBECONFIG}"; }
+on_signal() {
+  local sig="$1"
+  trap - EXIT HUP INT TERM
+  rm -f "${TMP_KUBECONFIG}"
+  case "${sig}" in
+    HUP) exit 129 ;;
+    INT) exit 130 ;;
+    TERM) exit 143 ;;
+    *) exit 1 ;;
+  esac
+}
+trap cleanup_tmp EXIT
+trap 'on_signal HUP' HUP
+trap 'on_signal INT' INT
+trap 'on_signal TERM' TERM
 if ! vagrant ssh "${SERVER_HOST}" -- sudo cat /etc/rancher/k3s/k3s.yaml > "${TMP_KUBECONFIG}"; then
   rm -f "${TMP_KUBECONFIG}"
   log_error "Failed to get kubeconfig from ${SERVER_HOST}"

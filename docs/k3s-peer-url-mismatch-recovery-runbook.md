@@ -78,7 +78,7 @@ kubectl -n kube-system get deploy coredns         # Available
 sudo sh -c "grep -aoE 'https://[0-9.]+:2380' \
   /var/lib/rancher/k3s/server/db/etcd/member/snap/db | sort -u"   # 仅期望 IP
 kubectl -n <ns> get cm <baseline>                # 回到快照时点值
-kubectl -n <ns> get cm <after-snapshot>          # NotFound（快照后创建的标记消失）
+kubectl -n <ns> get cm <after-snapshot>          # <after-snapshot> 指快照后创建的标记：应 NotFound；快照前创建的应仍存在（见 S1 证据 §4）
 ```
 
 同时确认未使用 `-p` 绕过守卫，且 db 备份目录仍在。若 etcd peer URL 输出包含 NAT 网段 IP（如 `10.0.2.15:2380`），视为 S2 未恢复。
