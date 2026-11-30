@@ -181,8 +181,10 @@ import re, sys, pathlib
 html = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
 data = re.search(r'<script type="application/json" id="map-data">(.*?)</script>', html, re.S).group(1)
 logic = re.search(r'<script id="map-logic">(.*?)</script>', html, re.S).group(1)
-pathlib.Path(sys.argv[2]).write_text(
-    'var data = ' + data + ';\nvar state = {};\n' + logic + '\n', encoding='utf-8')
+header = ('var data = ' + data + ';\nvar state = {};\n'
+          'var localStorage = { getItem: function () { throw new Error("blocked"); },\n'
+          '  setItem: function () { throw new Error("blocked"); } };\n')
+pathlib.Path(sys.argv[2]).write_text(header + logic + '\n', encoding='utf-8')
 PY
   cat >> "${tmpdir}/app.js" <<'JS'
 function emit(cond, desc, detail) {
@@ -222,6 +224,52 @@ var badHits = data.nodes.filter(function (n) {
 });
 emit(queried.indexOf('data-node="etcd"') !== -1 && badHits.length === 0,
      'opts.query 只显示命中节点', '误命中 ' + badHits.length);
+
+// Task 5: L2 详情 / L3 自查 / 状态过滤
+var node = data.nodes.find(function (n) { return n.id === 'etcd'; });
+var detail = renderDetail(node, {etcd: '部分'});
+var labels = ['作用', '主流工具', '上游依赖', '下游影响', '建议补法', '证据链接', '常见坑'];
+emit(labels.every(function (l) { return detail.indexOf(l) !== -1; }),
+     'renderDetail 含 7 个内容字段标签');
+emit(detail.indexOf('你的现状') !== -1 && detail.indexOf('部分') !== -1,
+     'renderDetail 含现状与回显状态');
+
+var statuses = ['未评估', '未覆盖', '部分', '已覆盖', '不适用'];
+var check = renderChecklist(data, {}, {});
+emit(data.nodes.every(function (n) { return check.indexOf('data-node="' + n.id + '"') !== -1; }),
+     'renderChecklist 含全部节点 id');
+emit(statuses.every(function (s) { return check.indexOf(s) !== -1; }),
+     'renderChecklist 含 5 种状态枚举');
+
+var st = {};
+data.nodes.forEach(function (n, i) {
+  st[n.id] = i === 0 ? '部分' : (i < 4 ? '已覆盖' : '不适用');
+});
+var gaps = renderChecklist(data, st, {gapsOnly: true});
+var expectedGaps = data.nodes.filter(function (n) {
+  return ['未评估', '未覆盖', '部分'].indexOf(st[n.id]) !== -1;
+});
+var leakedGaps = data.nodes.filter(function (n) {
+  return expectedGaps.indexOf(n) === -1 && gaps.indexOf('data-node="' + n.id + '"') !== -1;
+});
+emit(expectedGaps.every(function (n) { return gaps.indexOf('data-node="' + n.id + '"') !== -1; }) && leakedGaps.length === 0,
+     'gapsOnly 只显示待处理节点', '泄漏 ' + leakedGaps.length);
+
+emit(filterNodes(data, {tier: 'minimal'}).every(function (n) { return n.tier === 'minimal'; }),
+     'filterNodes minimal 排除 full 节点');
+emit(filterNodes(data, {tier: 'full'}).length === data.nodes.length,
+     'filterNodes full 含全部节点');
+
+var loaded = safeGetState();
+var threw = false;
+try { safeSetState('etcd', '部分'); } catch (e) { threw = true; }
+emit(!threw && safeGetState().etcd === '部分' && Object.keys(loaded).length === 0,
+     'localStorage 抛异常时安全读写与内存兜底');
+
+var text = exportChecklist(data, {etcd: '部分'});
+emit(text.indexOf('etcd') !== -1 && text.indexOf('部分') !== -1,
+     'exportChecklist 输出节点 id 与状态文本');
+emit(STATE_KEY === 'k8s-full-stack-map.status.v1', 'STATE_KEY 固定');
 JS
   local out rc lines
   out="$(node "${tmpdir}/app.js" 2>&1)"; rc=$?
@@ -261,11 +309,11 @@ no_text "${HOME_PREFIX}|${USER_PREFIX}|${DATA_PREFIX}|${ROOT_PREFIX}" '无本地
 section "2. 内核层节点数据"
 run_py_assertions
 
-section "4. L1 三视图纯函数"
+section "4/5. L1 三视图与 L2/L3 纯函数"
 if command -v node >/dev/null 2>&1; then
   run_node_assertions
 else
-  bad "node 不可用，无法执行三视图断言"
+  bad "node 不可用，无法执行纯函数断言"
 fi
 
 assert_repo_untouched "全景图测试"

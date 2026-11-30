@@ -1836,6 +1836,98 @@ function renderLifecycle(data, state, opts) {
   }
   return sections.join('');
 }
+
+/* L2 详情 / L3 自查 / 本机状态 */
+var STATE_KEY = 'k8s-full-stack-map.status.v1';
+var STATUS_VALUES = ['未评估', '未覆盖', '部分', '已覆盖', '不适用'];
+var FIELD_LABELS = {
+  role: '作用', tools: '主流工具', upstream: '上游依赖', downstream: '下游影响',
+  advice: '建议补法', evidence: '证据链接', pitfall: '常见坑'
+};
+var _memoryState = null;
+
+function safeGetState() {
+  try {
+    if (typeof localStorage === 'undefined') return _memoryState || {};
+    var raw = localStorage.getItem(STATE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return _memoryState || {};
+  }
+}
+
+function safeSetState(id, status) {
+  var s = safeGetState();
+  s[id] = status;
+  _memoryState = s;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STATE_KEY, JSON.stringify(s));
+    }
+  } catch (e) { /* 隐私模式等场景下仅保留在内存中 */ }
+  return s;
+}
+
+function currentStatus(id, state) {
+  var s = state || safeGetState();
+  return s[id] || '未评估';
+}
+
+function filterNodes(data, opts) {
+  var o = opts || {};
+  var nodes = visibleNodes(data, o);
+  if (o.gapsOnly) {
+    var s = o.state || safeGetState();
+    nodes = nodes.filter(function (n) {
+      var v = s[n.id] || '未评估';
+      return v === '未评估' || v === '未覆盖' || v === '部分';
+    });
+  }
+  return nodes;
+}
+
+function renderDetail(node, state) {
+  if (!node) return '<p>待补</p>';
+  var s = state || safeGetState();
+  var fields = Object.keys(FIELD_LABELS).map(function (k) {
+    return '<dt>' + FIELD_LABELS[k] + '</dt><dd>' + esc(node[k] || '待补') + '</dd>';
+  }).join('');
+  var opts = STATUS_VALUES.map(function (v) {
+    return '<option value="' + esc(v) + '"' +
+      (currentStatus(node.id, s) === v ? ' selected' : '') + '>' + esc(v) + '</option>';
+  }).join('');
+  return '<article class="detail"><h2>' + esc(node.name) + '</h2><dl>' + fields + '</dl>' +
+    '<div class="status"><label for="status-' + esc(node.id) + '">你的现状</label>' +
+    '<select id="status-' + esc(node.id) + '" data-status-for="' + esc(node.id) + '">' +
+    opts + '</select></div></article>';
+}
+
+function renderChecklist(data, state, opts) {
+  var s = state || safeGetState();
+  var o = Object.assign({}, opts || {}, {state: s});
+  var nodes = filterNodes(data, o);
+  var head = STATUS_VALUES.map(function (v) {
+    return '<span class="enum">' + esc(v) + '</span>';
+  }).join('');
+  var rows = nodes.map(function (n) {
+    var v = currentStatus(n.id, s);
+    var cells = STATUS_VALUES.map(function (x) {
+      return '<label><input type="radio" name="status-' + esc(n.id) +
+        '" value="' + esc(x) + '"' + (v === x ? ' checked' : '') + '> ' + esc(x) + '</label>';
+    }).join('');
+    return '<tr data-node="' + esc(n.id) + '"><td>' + esc(n.name) +
+      '</td><td>' + cells + '</td></tr>';
+  }).join('');
+  return '<div class="checklist"><p class="enums">' + head +
+    '</p><table><tbody>' + rows + '</tbody></table></div>';
+}
+
+function exportChecklist(data, state) {
+  var s = state || safeGetState();
+  return (data.nodes || []).map(function (n) {
+    return n.id + '\t' + n.name + '\t' + currentStatus(n.id, s);
+  }).join('\n');
+}
 </script>
 <script id="map-boot">
 /* DOM 装配区 */
