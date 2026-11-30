@@ -39,8 +39,8 @@ no_text() {
   fi
 }
 
-# 把 python 输出的 OK|描述|细节 逐行喂给 harness 的 ok/bad
-run_py_assertions() {
+# 把 OK|描述|细节 逐行喂给 harness 的 ok/bad（python/node 断言共用）
+feed_assertions() {
   local line status desc detail
   while IFS='|' read -r status desc detail; do
     [ -z "${status}" ] && continue
@@ -49,7 +49,11 @@ run_py_assertions() {
     else
       bad "${desc}${detail:+（${detail}）}"
     fi
-  done < <(python3 - "${HTML}" "${PROJECT_DIR}" <<'PY'
+  done
+}
+
+run_py_assertions() {
+  feed_assertions < <(python3 - "${HTML}" "${PROJECT_DIR}" <<'PY'
 import json, re, subprocess, sys, pathlib
 
 html_path = pathlib.Path(sys.argv[1])
@@ -165,7 +169,68 @@ for nn in nodes:
             nondet.append('%s.%s' % (nn.get('id', '?'), f))
 emit(not nondet, '实测/样例文本标注会变', '未标注：%s' % ','.join(nondet[:10]))
 PY
-)
+  )
+}
+
+# 抽出 map-data + map-logic，在 node 里执行纯函数断言
+run_node_assertions() {
+  local tmpdir
+  tmpdir="$(new_tmpdir)"
+  python3 - "${HTML}" "${tmpdir}/app.js" <<'PY'
+import re, sys, pathlib
+html = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8')
+data = re.search(r'<script type="application/json" id="map-data">(.*?)</script>', html, re.S).group(1)
+logic = re.search(r'<script id="map-logic">(.*?)</script>', html, re.S).group(1)
+pathlib.Path(sys.argv[2]).write_text(
+    'var data = ' + data + ';\nvar state = {};\n' + logic + '\n', encoding='utf-8')
+PY
+  cat >> "${tmpdir}/app.js" <<'JS'
+function emit(cond, desc, detail) {
+  console.log((cond ? 'OK' : 'FAIL') + '|' + desc + '|' + (detail || ''));
+}
+var views = {
+  layered: renderLayered(data, state, {}),
+  network: renderNetwork(data, state, {}),
+  lifecycle: renderLifecycle(data, state, {})
+};
+Object.keys(views).forEach(function (key) {
+  var html = views[key];
+  var missing = data.nodes.filter(function (n) { return html.indexOf(n.name) === -1; });
+  emit(missing.length === 0, key + ' 视图含全部节点名', '缺：' + missing.slice(0, 5).map(function (n) { return n.id; }).join(','));
+  var count = (html.match(/data-node=/g) || []).length;
+  emit(count === data.nodes.length, key + ' 视图节点出现次数一致', '实际 ' + count + ' / ' + data.nodes.length);
+});
+var missingGroups = data.groups.filter(function (g) { return views.layered.indexOf(g.name) === -1; });
+emit(missingGroups.length === 0, '分层地图含 17 个组名', '缺：' + missingGroups.length);
+var kinds = ['提供', '依赖', '替代', '兜底'];
+emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
+var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
+emit(missingStages.length === 0, '生命周期含 7 个阶段名', '缺：' + missingStages.length);
+
+var scoped = renderLayered(data, state, {group: 'ext-secret'});
+var expected = data.nodes.filter(function (n) { return n.group === 'ext-secret'; });
+var leaked = data.nodes.filter(function (n) {
+  return n.group !== 'ext-secret' && scoped.indexOf('data-node="' + n.id + '"') !== -1;
+});
+emit(expected.every(function (n) { return scoped.indexOf('data-node="' + n.id + '"') !== -1; }) && leaked.length === 0,
+     'opts.group 只显示指定域节点', '泄漏 ' + leaked.length);
+
+var queried = renderLayered(data, state, {query: 'etcd'});
+var badHits = data.nodes.filter(function (n) {
+  return queried.indexOf('data-node="' + n.id + '"') !== -1 &&
+         n.name.indexOf('etcd') === -1 && n.id.indexOf('etcd') === -1;
+});
+emit(queried.indexOf('data-node="etcd"') !== -1 && badHits.length === 0,
+     'opts.query 只显示命中节点', '误命中 ' + badHits.length);
+JS
+  local out rc lines
+  out="$(node "${tmpdir}/app.js" 2>&1)"; rc=$?
+  if [ "${rc}" -ne 0 ]; then
+    lines="FAIL|node 断言执行失败|$(printf '%s' "${out}" | tail -2 | tr '\n' ' ')"
+  else
+    lines="${out}"
+  fi
+  feed_assertions < <(printf '%s\n' "${lines}")
 }
 
 section "1. 骨架与离线约束"
@@ -195,6 +260,13 @@ no_text "${HOME_PREFIX}|${USER_PREFIX}|${DATA_PREFIX}|${ROOT_PREFIX}" '无本地
 
 section "2. 内核层节点数据"
 run_py_assertions
+
+section "4. L1 三视图纯函数"
+if command -v node >/dev/null 2>&1; then
+  run_node_assertions
+else
+  bad "node 不可用，无法执行三视图断言"
+fi
 
 assert_repo_untouched "全景图测试"
 finish "test-full-stack-map"

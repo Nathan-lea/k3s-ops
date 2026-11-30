@@ -1759,6 +1759,83 @@ main { padding: 16px 24px; }
 </script>
 <script id="map-logic">
 /* 纯函数区：不访问 DOM，供测试直接执行 */
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function visibleNodes(data, opts) {
+  var o = opts || {};
+  var nodes = (data && data.nodes) || [];
+  return nodes.filter(function (n) {
+    if (o.group && o.group !== 'all' && n.group !== o.group) return false;
+    if (o.tier === 'minimal' && n.tier !== 'minimal') return false;
+    if (o.query) {
+      var q = String(o.query).toLowerCase();
+      if (n.name.toLowerCase().indexOf(q) === -1 &&
+          n.id.toLowerCase().indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function nodeCard(n) {
+  return '<button type="button" class="node" data-node="' + esc(n.id) + '">' +
+    '<span class="node-name">' + esc(n.name) + '</span>' +
+    '<span class="node-role">' + esc(n.role) + '</span></button>';
+}
+
+function renderLayered(data, state, opts) {
+  var nodes = visibleNodes(data, opts);
+  var groups = (data && data.groups) || [];
+  return groups.map(function (g) {
+    var own = nodes.filter(function (n) { return n.group === g.id; });
+    if (!own.length) return '';
+    return '<section class="domain" data-group="' + esc(g.id) + '">' +
+      '<h3>' + esc(g.name) + '</h3><div class="cards">' +
+      own.map(nodeCard).join('') + '</div></section>';
+  }).join('');
+}
+
+function renderNetwork(data, state, opts) {
+  var nodes = visibleNodes(data, opts);
+  var ids = {};
+  nodes.forEach(function (n) { ids[n.id] = true; });
+  var edges = ((data && data.edges) || []).filter(function (e) {
+    return ids[e.from] && ids[e.to];
+  });
+  return '<div class="network"><div class="hub">集群内核</div>' +
+    '<div class="spokes">' + nodes.map(nodeCard).join('') + '</div>' +
+    '<ul class="edges">' + edges.map(function (e) {
+      return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
+        '</b><span>' + esc(e.to) + '</span></li>';
+    }).join('') + '</ul></div>';
+}
+
+function renderLifecycle(data, state, opts) {
+  var nodes = visibleNodes(data, opts);
+  var stages = (data && data.stages) || [];
+  var used = {};
+  var sections = stages.map(function (s) {
+    var own = nodes.filter(function (n) {
+      if (used[n.id]) return false;
+      if ((n.contexts || []).indexOf(s.id) === -1) return false;
+      used[n.id] = true;
+      return true;
+    });
+    return '<section class="stage" data-stage="' + esc(s.id) + '">' +
+      '<h3>' + esc(s.name) + '</h3><div class="cards">' +
+      (own.length ? own.map(nodeCard).join('') : '<p class="empty">无节点</p>') +
+      '</div></section>';
+  });
+  var rest = nodes.filter(function (n) { return !used[n.id]; });
+  if (rest.length) {
+    sections.push('<section class="stage" data-stage="other"><h3>其他</h3>' +
+      '<div class="cards">' + rest.map(nodeCard).join('') + '</div></section>');
+  }
+  return sections.join('');
+}
 </script>
 <script id="map-boot">
 /* DOM 装配区 */
