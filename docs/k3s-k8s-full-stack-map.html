@@ -1833,10 +1833,14 @@ function visibleNodes(data, opts) {
   });
 }
 
+function referenceLabel(n, opts) {
+  return (opts && opts.tier === 'minimal' && n.tier !== 'minimal') ? '不适用' : '应有';
+}
+
 function nodeCard(n, state, opts) {
   var o = opts || {};
   var status = currentStatus(n.id, state);
-  var ref = (o.tier === 'minimal' && n.tier !== 'minimal') ? '不适用' : '应有';
+  var ref = referenceLabel(n, o);
   return '<button type="button" class="node" data-node="' + esc(n.id) + '">' +
     '<span class="node-name">' + esc(n.name) + '</span>' +
     '<span class="node-role">' + esc(n.role) + '</span>' +
@@ -1943,7 +1947,9 @@ function currentStatus(id, state) {
 }
 
 function filterNodes(data, opts) {
-  return visibleNodes(data, opts);
+  var o = Object.assign({}, opts || {});
+  if (o.gapsOnly && !o.state) o.state = safeGetState();
+  return visibleNodes(data, o);
 }
 
 function evidenceHtml(v) {
@@ -1953,9 +1959,10 @@ function evidenceHtml(v) {
   return '<a href="' + esc(href) + '">' + esc(text) + '</a>';
 }
 
-function renderDetail(node, state) {
+function renderDetail(node, state, viewOpts) {
   if (!node) return '<p>待补</p>';
   var s = normalizeState(state || safeGetState());
+  var ref = referenceLabel(node, viewOpts);
   var fields = Object.keys(FIELD_LABELS).map(function (k) {
     var value = k === 'evidence' ? evidenceHtml(node[k]) : esc(node[k] || '待补');
     return '<dt>' + FIELD_LABELS[k] + '</dt><dd>' + value + '</dd>';
@@ -1964,7 +1971,9 @@ function renderDetail(node, state) {
     return '<option value="' + esc(v) + '"' +
       (currentStatus(node.id, s) === v ? ' selected' : '') + '>' + esc(v) + '</option>';
   }).join('');
-  return '<article class="detail"><h2>' + esc(node.name) + '</h2><dl>' + fields + '</dl>' +
+  return '<article class="detail"><h2>' + esc(node.name) +
+    ' <span class="ref-badge" data-ref="' + esc(ref) + '">参考：' + esc(ref) +
+    '</span></h2><dl>' + fields + '</dl>' +
     '<div class="status"><label for="status-' + esc(node.id) + '">你的现状</label>' +
     '<select id="status-' + esc(node.id) + '" data-status-for="' + esc(node.id) + '">' +
     opts + '</select></div></article>';
@@ -1983,8 +1992,10 @@ function renderChecklist(data, state, opts) {
       return '<label><input type="radio" name="status-' + esc(n.id) +
         '" value="' + esc(x) + '"' + (v === x ? ' checked' : '') + '> ' + esc(x) + '</label>';
     }).join('');
+    var ref = referenceLabel(n, opts);
     return '<tr data-node="' + esc(n.id) + '"><td>' + esc(n.name) +
-      '</td><td>' + cells + '</td></tr>';
+      ' <span class="ref-badge" data-ref="' + esc(ref) + '">参考：' + esc(ref) +
+      '</span></td><td>' + cells + '</td></tr>';
   }).join('');
   return '<div class="checklist"><p class="enums">' + head +
     '</p><table><tbody>' + rows + '</tbody></table></div>';
@@ -2059,7 +2070,7 @@ function exportChecklist(data, state) {
       }
       var node = data.nodes.find(function (n) { return n.id === ui.selected; });
       return '<div><button type="button" data-action="back">返回节点列表</button>' +
-        renderDetail(node, state) + '</div>';
+        renderDetail(node, state, opts()) + '</div>';
     }
     if (ui.level === 'L3') return renderChecklist(data, state, o);
     if (ui.view === 'network') return renderNetwork(data, state, o);
@@ -2115,20 +2126,23 @@ function exportChecklist(data, state) {
         out.textContent = text;
         app.appendChild(out);
         var copied = false;
+        var ta = null;
         try {
-          var ta = document.createElement('textarea');
+          ta = document.createElement('textarea');
           ta.value = text;
           ta.style.position = 'fixed';
           ta.style.opacity = '0';
           document.body.appendChild(ta);
           ta.select();
           copied = document.execCommand('copy');
-          document.body.removeChild(ta);
         } catch (e) { copied = false; }
+        finally {
+          if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+        }
         var hint = document.createElement('p');
         hint.className = 'export-hint';
-        hint.textContent = copied ? '已复制；若剪贴板未生效，请手动选择下方文本'
-                                  : '复制失败，请手动选择下方文本';
+        hint.textContent = copied ? '已复制；若剪贴板未生效，请手动选择上方文本'
+                                  : '复制失败，请手动选择上方文本';
         app.appendChild(hint);
       }
     }

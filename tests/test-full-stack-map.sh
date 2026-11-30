@@ -180,7 +180,8 @@ emit(not re.search(r'https?://|fetch\(|XMLHttpRequest|src=', boot), 'map-boot �
 emit("closest(ev.target, 'data-node')) && t.tagName === 'BUTTON'" in boot,
      '节点点击只响应按钮，避免 L3 行误跳 L2')
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
-emit('手动选择下方文本' in boot, '导出失败时提示手动复制')
+emit('手动选择上方文本' in boot, '导出失败时提示手动复制')
+emit('finally {' in boot and 'removeChild(ta)' in boot, '导出的临时 textarea 必定清理')
 logic_txt = re.search(r'<script id="map-logic">(.*?)</script>', html, re.S)
 logic_txt = logic_txt.group(1) if logic_txt else ''
 emit(('localStorage' not in boot or ('safeGetState' in boot and 'safeSetState' in boot))
@@ -248,6 +249,7 @@ data.stages.forEach(function (s) {
   });
 });
 emit(stageBad.length === 0, '生命周期各阶段含全部标记节点', '缺 ' + stageBad.length);
+emit(views.lifecycle.indexOf('data-stage="other"') === -1, '生命周期无其他兜底阶段');
 
 // L1 状态标签与档位
 var layeredStatus = renderLayered(data, {etcd: '部分'}, {});
@@ -260,10 +262,16 @@ emit(minimalView.indexOf('参考：不适用') !== -1 &&
 var gapState = {};
 data.nodes.forEach(function (n) { gapState[n.id] = '已覆盖'; });
 gapState.etcd = '部分';
-var gapView = renderLayered(data, gapState, {gapsOnly: true, state: gapState});
-emit(gapView.indexOf('data-node="etcd"') !== -1 &&
-     gapView.indexOf('data-node="kube-apiserver"') === -1,
-     'L1 只看缺口过滤已覆盖节点');
+var renderers = {
+  renderLayered: renderLayered, renderNetwork: renderNetwork,
+  renderLifecycle: renderLifecycle
+};
+['renderLayered', 'renderNetwork', 'renderLifecycle'].forEach(function (name) {
+  var gapView = renderers[name](data, gapState, {gapsOnly: true, state: gapState});
+  emit(gapView.indexOf('data-node="etcd"') !== -1 &&
+       gapView.indexOf('data-node="kube-apiserver"') === -1,
+       name + ' 只看缺口过滤已覆盖节点');
+});
 
 var scoped = renderLayered(data, state, {group: 'ext-secret'});
 var expected = data.nodes.filter(function (n) { return n.group === 'ext-secret'; });
@@ -317,6 +325,13 @@ emit(filterNodes(data, {tier: 'full'}).length === data.nodes.length,
      'filterNodes full 含全部节点');
 emit(detail.indexOf('<a href="../docs/') !== -1,
      '证据字段渲染为可点击的相对链接');
+var fullNode = data.nodes.find(function (n) { return n.tier === 'full'; });
+emit(renderDetail(fullNode, {}, {tier: 'minimal'}).indexOf('参考：不适用') !== -1,
+     'L2 详情在最小档显示不适用');
+var checklistMin = renderChecklist(data, {}, {tier: 'minimal'});
+emit(checklistMin.indexOf('参考：不适用') !== -1 &&
+     checklistMin.indexOf('参考：应有') !== -1,
+     'L3 自查在最小档分列显示参考档');
 
 var loaded = safeGetState();
 var threw = false;
@@ -325,15 +340,22 @@ emit(!threw && safeGetState().etcd === '部分' && Object.keys(loaded).length ==
      'localStorage 抛异常时安全读写与内存兜底');
 
 var savedGet = localStorage.getItem;
-localStorage.getItem = function () { return 'null'; };
-var nullOk = true;
-try {
-  var parsedNull = safeGetState();
-  safeSetState('etcd', '部分');
-  nullOk = !!parsedNull && typeof parsedNull === 'object' && safeGetState().etcd === '部分';
-} catch (e) { nullOk = false; }
+['null', '[]', '"x"', '42', 'true'].forEach(function (raw) {
+  localStorage.getItem = function () { return raw; };
+  var valOk = true;
+  try {
+    var parsed = safeGetState();
+    valOk = !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+    safeSetState('probe-' + raw, '部分');
+  } catch (e) { valOk = false; }
+  emit(valOk, 'localStorage 异常内容归一化：' + raw);
+});
+localStorage.getItem = function () { return JSON.stringify({etcd: '已覆盖'}); };
+var fallback = filterNodes(data, {gapsOnly: true});
 localStorage.getItem = savedGet;
-emit(nullOk, 'localStorage 内容异常时安全归一化');
+emit(fallback.length === data.nodes.length - 1 &&
+     fallback.every(function (n) { return n.id !== 'etcd'; }),
+     'filterNodes gapsOnly 回退到持久化状态');
 
 var text = exportChecklist(data, {etcd: '部分'});
 emit(text.indexOf('etcd') !== -1 && text.indexOf('部分') !== -1,
