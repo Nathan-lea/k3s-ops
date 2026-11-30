@@ -21,6 +21,12 @@ input[type="search"] { min-width: 180px; cursor: text; }
 .hint { color: #8b949e; font-size: 12px; }
 .domain, .stage { margin: 18px 0; }
 .domain > h3, .stage > h3 { font-size: 15px; color: #e6edf3; border-left: 3px solid #1f6feb; padding-left: 8px; }
+.stage-skeleton { border: 1px solid #30363d; border-radius: 6px; overflow: hidden; }
+.stage-skeleton.open { border-color: #58a6ff; }
+.stage-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 0; background: #161b22; text-align: left; font-size: 14px; color: #e6edf3; }
+.stage-head:hover { background: #21262d; }
+.stage-count { margin-left: auto; color: #8b949e; font-size: 12px; }
+.stage-children { padding: 8px; border-top: 1px solid #21262d; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
 .node { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 66px; padding: 8px 10px; }
 .node-name { font-weight: 600; color: #e6edf3; }
@@ -3077,9 +3083,9 @@ function expandedMap(v) {
   return m;
 }
 
-function expansion(data, opts) {
+function expansion(data, opts, ids) {
   var o = opts || {};
-  var groups = (data && data.groups) || [];
+  var keys = ids || ((data && data.groups) || []).map(function (g) { return g.id; });
   var sel = expandedMap(o.expanded);
   var explicit = !!o.expandAll || Object.keys(sel).length > 0;
   var s = normalizeState(o.state);
@@ -3091,9 +3097,9 @@ function expansion(data, opts) {
     all: all,
     open: function (gid) { return all || !!sel[gid]; },
     count: function () {
-      return all ? groups.length : groups.filter(function (g) { return sel[g.id]; }).length;
+      return all ? keys.length : keys.filter(function (id) { return sel[id]; }).length;
     },
-    full: all || (groups.length > 0 && groups.every(function (g) { return sel[g.id]; }))
+    full: all || (keys.length > 0 && keys.every(function (id) { return sel[id]; }))
   };
 }
 
@@ -3260,6 +3266,7 @@ function renderLifecycle(data, state, opts) {
   var o = opts || {};
   var nodes = visibleNodes(data, o);
   var stages = (data && data.stages) || [];
+  var ex = expansion(data, o, stages.map(function (s) { return s.id; }));
   var matched = {};
   var sections = stages.map(function (s) {
     var alias = s.id === 'upgrade' ? ['upgrade', 'governance'] : [s.id];
@@ -3267,17 +3274,27 @@ function renderLifecycle(data, state, opts) {
       return (n.contexts || []).some(function (c) { return alias.indexOf(c) !== -1; });
     });
     own.forEach(function (n) { matched[n.id] = true; });
-    return '<section class="stage" data-stage="' + esc(s.id) + '">' +
-      '<h3>' + esc(s.name) + '</h3><div class="cards">' +
-      (own.length ? cardList(own, state, o) : '<p class="empty">无节点</p>') +
-      '</div></section>';
+    var open = ex.open(s.id);
+    return '<section class="stage stage-skeleton' + (open ? ' open' : '') +
+      '" data-stage="' + esc(s.id) + '">' +
+      '<button type="button" class="stage-head" data-stage-toggle="' + esc(s.id) +
+      '" aria-expanded="' + open + '"><span class="chevron">▶</span>' +
+      '<span>' + esc(s.name) + '</span><span class="stage-count">' +
+      own.length + ' 节点</span></button>' +
+      (open ? '<div class="cards stage-children">' +
+        (own.length ? cardList(own, state, o) : '<p class="empty">无节点</p>') +
+        '</div>' : '') + '</section>';
   });
   var rest = nodes.filter(function (n) { return !matched[n.id]; });
   if (rest.length) {
-    sections.push('<section class="stage" data-stage="other"><h3>其他</h3>' +
-      '<div class="cards">' + cardList(rest, state, o) + '</div></section>');
+    sections.push('<section class="stage stage-skeleton open" data-stage="other">' +
+      '<button type="button" class="stage-head" data-stage-toggle="other" aria-expanded="true">' +
+      '<span class="chevron">▶</span><span>其他</span><span class="stage-count">' +
+      rest.length + ' 节点</span></button>' +
+      '<div class="cards stage-children">' + cardList(rest, state, o) + '</div></section>');
   }
-  return sections.join('');
+  return '<div class="lifecycle"><div class="net-toolbar">' +
+    groupToggleButton(ex, stages) + '</div>' + sections.join('') + '</div>';
 }
 
 /* L2 详情 / L3 自查 / 本机状态 */
@@ -3410,10 +3427,9 @@ function exportChecklist(data, state) {
             query: '', gapsOnly: false, selected: null, expanded: {},
             edgeOpen: {}, pan: {x: 0, y: 0, s: 1}};
 
-  function allExpanded() {
-    return data.groups.length > 0 && data.groups.every(function (g) {
-      return !!ui.expanded[g.id];
-    });
+  function allExpanded(ids) {
+    var keys = ids || data.groups.map(function (g) { return g.id; });
+    return keys.length > 0 && keys.every(function (id) { return !!ui.expanded[id]; });
   }
 
   function edgeIsOpen(gid) {
@@ -3594,6 +3610,12 @@ function exportChecklist(data, state) {
       if (ui.view === 'network') revealGroup(gid);
       return;
     }
+    if ((t = closest(ev.target, 'data-stage-toggle'))) {
+      var sid = t.getAttribute('data-stage-toggle');
+      if (ui.expanded[sid]) delete ui.expanded[sid];
+      else ui.expanded[sid] = true;
+      render(); return;
+    }
     if ((t = closest(ev.target, 'data-level'))) {
       ui.level = t.getAttribute('data-level'); render(); return;
     }
@@ -3624,8 +3646,11 @@ function exportChecklist(data, state) {
         syncEdgeToggle(); return;
       }
       if (action === 'toggle-groups') {
-        if (allExpanded()) ui.expanded = {};
-        else data.groups.forEach(function (g) { ui.expanded[g.id] = true; });
+        var ids = ui.view === 'lifecycle'
+          ? data.stages.map(function (s) { return s.id; })
+          : data.groups.map(function (g) { return g.id; });
+        if (allExpanded(ids)) ui.expanded = {};
+        else ids.forEach(function (id) { ui.expanded[id] = true; });
         render(); return;
       }
       if (action === 'zoom-in' || action === 'zoom-out' || action === 'zoom-reset') {

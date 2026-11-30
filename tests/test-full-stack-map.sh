@@ -193,6 +193,7 @@ for term in ['PXE', 'IPMI', 'Grafana']:
     emit(term in html, '外围域枚举含 %s' % term)
 emit('data-edge-group-toggle' in boot, 'map-boot 处理边分组折叠')
 emit('toggle-edge-groups' in boot, 'map-boot 处理边说明全部折叠')
+emit('data-stage-toggle' in boot, 'map-boot 处理阶段折叠')
 emit('.group-skeleton.open { grid-column: 1 / -1; }' in css, '分层地图展开组横向铺满整行')
 emit('.edge-group.collapsed .edge-rows' in css, '边分组收缩样式存在')
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
@@ -228,10 +229,11 @@ var allOpts = {expandAll: true};
 var views = {
   layered: renderLayered(data, state, allOpts),
   network: renderNetwork(data, state, allOpts),
-  lifecycle: renderLifecycle(data, state, {})
+  lifecycle: renderLifecycle(data, state, allOpts)
 };
 var collapsedLayered = renderLayered(data, state, {});
 var collapsedNetwork = renderNetwork(data, state, {});
+var collapsedLifecycle = renderLifecycle(data, state, {});
 Object.keys(views).forEach(function (key) {
   var html = views[key];
   var missing = data.nodes.filter(function (n) { return html.indexOf(n.name) === -1; });
@@ -273,6 +275,19 @@ emit((collapsedNetwork.match(/data-edge-key=/g) || []).length >= data.edges.leng
      '边行与连线共享 key', '实际 ' + (collapsedNetwork.match(/data-edge-key=/g) || []).length);
 emit((renderNetwork(data, state, {expandAll: true}).match(/data-node=/g) || []).length === data.nodes.length,
      '关系网全部展开含全部节点');
+emit((collapsedLifecycle.match(/data-node=/g) || []).length === 0, '生命周期默认不露节点');
+emit(data.stages.every(function (s) {
+  return collapsedLifecycle.indexOf('data-stage-toggle="' + s.id + '"') !== -1;
+}), '生命周期每个阶段有展开按钮');
+emit(collapsedLifecycle.indexOf('data-action="toggle-groups"') !== -1 &&
+     collapsedLifecycle.indexOf('展开全部') !== -1, '生命周期有单按钮切换');
+emit(views.lifecycle.indexOf('收缩全部') !== -1, '生命周期全部展开时按钮变收缩全部');
+var oneStage = renderLifecycle(data, state, {expanded: ['build']});
+var buildCount = data.nodes.filter(function (n) {
+  return (n.contexts || []).indexOf('build') !== -1;
+}).length;
+emit((oneStage.match(/data-node=/g) || []).length === buildCount,
+     '单阶段展开只露该阶段节点', '实际 ' + (oneStage.match(/data-node=/g) || []).length);
 var svgMatch = collapsedNetwork.match(/<svg class="network-svg"[^>]*>([\s\S]*?)<\/svg>/);
 emit(!!svgMatch && (svgMatch[1].match(/<circle class="ring"/g) || []).length === 2,
      '内外两层虚线环绘制在 SVG 内',
@@ -322,7 +337,7 @@ emit(positioned.length >= data.groups.length, '关系网节点按坐标放射布
 // 生命周期阶段归属：治理标签并入最后的“升级 / 治理”阶段
 var stageHtml = {};
 data.stages.forEach(function (s) {
-  var re = new RegExp('<section class="stage" data-stage="' + s.id + '">([\\s\\S]*?)</section>');
+  var re = new RegExp('<section class="stage[^"]*" data-stage="' + s.id + '">([\\s\\S]*?)</section>');
   var hit = views.lifecycle.match(re);
   stageHtml[s.id] = hit ? hit[1] : '';
 });
