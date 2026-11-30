@@ -109,3 +109,5 @@ bash scripts/privacy-check.sh   # 可选：手动运行
 ## 文档
 
 详细架构设计见 [docs/architecture.md](docs/architecture.md)
+
+[k3s / k8s 正规军全景关系图](docs/k3s-k8s-full-stack-map.html)：离线可打开的单文件 HTML，含分层地图 / 关系网 / 生命周期三视图、节点下钻与自查表。

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>k3s / k8s 正规军全景关系图</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+header { padding: 16px 24px; border-bottom: 1px solid #30363d; }
+h1 { margin: 0; font-size: 20px; color: #e6edf3; }
+.subtitle { color: #8b949e; font-size: 13px; }
+main { padding: 16px 24px; }
+@media print {
+  body { background: #fff; color: #000; }
+  header { border-bottom: 1px solid #999; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>k3s / k8s 正规军全景关系图</h1>
+  <div class="subtitle">内核 5 组 + 外围 12 域；三视图同源，节点可下钻，可对照自查。</div>
+</header>
+<main id="app"></main>
+
+<script type="application/json" id="map-data">
+{"groups":[],"nodes":[],"edges":[],"stages":[]}
+</script>
+<script id="map-logic">
+/* 纯函数区：不访问 DOM，供测试直接执行 */
+</script>
+<script id="map-boot">
+/* DOM 装配区 */
+</script>
+</body>
+</html>
