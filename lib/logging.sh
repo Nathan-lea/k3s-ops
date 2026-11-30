@@ -48,12 +48,17 @@ _file_size() {
 }
 
 # 内部：统一脱敏（日志文件与 console 回显共用同一套规则）
-# 不使用 sed 的 i 标志，保持 macOS/BSD sed 兼容。
+# 用大小写字符类代替 sed 的 i 标志，既保留原先的大小写不敏感，又兼容 macOS/BSD sed。
 _redact() {
+  local p='[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]'
+  local t='[Tt][Oo][Kk][Ee][Nn]'
+  local s='[Ss][Ee][Cc][Rr][Ee][Tt]'
+  local k='[Kk][Ee][Yy]'
+  local kw="${p}|${t}|${s}|${k}"
   printf '%s' "$1" | sed -E \
-    -e 's/"(password|token|secret|key)"/\1/g' \
-    -e 's/--(password|token|secret|key)[[:space:]]+("[^"]*"|[^ ,;}]+)/--\1=*****/g' \
-    -e 's/(password|token|secret|key)[[:space:]]*[:=][[:space:]]*("[^"]*"|[^ ,;}]+)/\1=*****/g' \
+    -e "s/\"(${kw})\"/\\1/g" \
+    -e "s/--(${kw})[[:space:]]+(\"[^\"]*\"|[^ ,;}]+)/--\\1=*****/g" \
+    -e "s/(${kw})[[:space:]]*[:=][[:space:]]*(\"[^\"]*\"|[^ ,;}]+)/\\1=*****/g" \
     -e 's/Bearer[[:space:]]+[A-Za-z0-9._~+\/=-]+/Bearer *****/g'
 }
 

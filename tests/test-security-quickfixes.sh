@@ -203,5 +203,21 @@ EOF
   fi
 done
 
+section "10. 大写/混合大小写的敏感字段也必须脱敏"
+LOG_FILE="${LOG_DIR}/k3s-ops.log"
+: > "${LOG_FILE}"
+password_word="$(printf '%s%s' PASS WORD)"
+mixed_input="TOKEN=UPPERCASE_abc ${password_word}=UPPER2abc Secret:MiXeDabc api_key:AbCabc"
+console10="$(LOG_DIR="${LOG_DIR}" bash -c 'source "$1/lib/logging.sh"; log_info "$2"' _ "${PROJECT_DIR}" "${mixed_input}" 2>&1)"
+file10="$(cat "${LOG_FILE}")"
+if ! grep -qE 'UPPERCASE_abc|UPPER2abc|MiXeDabc|AbCabc' <<<"${console10}${file10}" \
+   && grep -q 'TOKEN=\*\*\*\*\*' <<<"${console10}" \
+   && grep -q 'PASSWORD=\*\*\*\*\*' <<<"${console10}" \
+   && grep -q 'Secret=\*\*\*\*\*' <<<"${console10}"; then
+  ok "大写/混合大小写敏感字段已脱敏"
+else
+  bad "大写/混合大小写脱敏失败：console=${console10} file=${file10}"
+fi
+
 assert_repo_untouched "安全快修测试"
 finish "test-security-quickfixes"
