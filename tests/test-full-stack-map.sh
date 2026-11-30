@@ -183,8 +183,10 @@ emit("closest(ev.target, 'data-node')) && t.tagName === 'BUTTON'" in boot,
      '节点点击只响应按钮，避免 L3 行误跳 L2')
 css = re.search(r'<style>(.*?)</style>', html, re.S)
 css = css.group(1) if css else ''
-for token in ['.network-svg', '.net-hub', '.net-spoke', 'position: absolute']:
-    emit(token in css, '关系网布局样式含 %s' % token)
+for token in ['.network-svg', '.net-hub', '.net-spoke', 'position: absolute',
+              '.net-viewport', '.net-canvas', '.edge-side', '.group-skeleton',
+              '.edge-row.kind-提供', '.edge-row.kind-兜底']:
+    emit(token in css, '折叠关系网样式含 %s' % token)
 emit(bool(re.search(r'\.status-badge\[data-status="不适用"\][^{]*\{[^}]*background', css)),
      '不适用状态为灰实心（区别于未评估灰空心）')
 for term in ['PXE', 'IPMI', 'Grafana']:
@@ -218,11 +220,14 @@ PY
 function emit(cond, desc, detail) {
   console.log((cond ? 'OK' : 'FAIL') + '|' + desc + '|' + (detail || ''));
 }
+var allOpts = {expandAll: true};
 var views = {
-  layered: renderLayered(data, state, {}),
-  network: renderNetwork(data, state, {}),
+  layered: renderLayered(data, state, allOpts),
+  network: renderNetwork(data, state, allOpts),
   lifecycle: renderLifecycle(data, state, {})
 };
+var collapsedLayered = renderLayered(data, state, {});
+var collapsedNetwork = renderNetwork(data, state, {});
 Object.keys(views).forEach(function (key) {
   var html = views[key];
   var missing = data.nodes.filter(function (n) { return html.indexOf(n.name) === -1; });
@@ -236,6 +241,34 @@ Object.keys(views).forEach(function (key) {
 });
 var missingGroups = data.groups.filter(function (g) { return views.layered.indexOf(g.name) === -1; });
 emit(missingGroups.length === 0, '分层地图含 17 个组名', '缺：' + missingGroups.length);
+
+// 折叠骨架：默认只露两层与域中心，点单个域才展开该域子项
+emit(collapsedLayered.indexOf('>核心<') !== -1 && collapsedLayered.indexOf('>外围<') !== -1,
+     '分层地图默认显示核心/外围两层');
+emit((collapsedLayered.match(/data-node=/g) || []).length === 0, '分层地图默认不露节点');
+emit(data.groups.every(function (g) {
+  return collapsedLayered.indexOf('data-group-toggle="' + g.id + '"') !== -1;
+}), '分层地图每个域有展开按钮');
+var oneLayered = renderLayered(data, state, {expanded: ['core-control']});
+var coreCount = data.nodes.filter(function (n) { return n.group === 'core-control'; }).length;
+emit((oneLayered.match(/data-node=/g) || []).length === coreCount,
+     '点单个域只展开该域子项', '实际 ' + (oneLayered.match(/data-node=/g) || []).length);
+emit(collapsedLayered.indexOf('data-action="toggle-groups"') !== -1 &&
+     collapsedLayered.indexOf('展开全部') !== -1, '分层地图有单按钮切换');
+emit(views.layered.indexOf('收缩全部') !== -1, '全部展开时切换按钮变收缩全部');
+
+emit((collapsedNetwork.match(/data-node=/g) || []).length === 0, '关系网默认不露节点');
+emit(collapsedNetwork.indexOf('内核组件') !== -1 && collapsedNetwork.indexOf('外围体系') !== -1,
+     '关系网标出内外两层');
+emit(collapsedNetwork.indexOf('data-net-viewport') !== -1 &&
+     collapsedNetwork.indexOf('data-action="zoom-in"') !== -1, '关系网提供平移缩放控件');
+emit((collapsedNetwork.match(/class="edge-row /g) || []).length === data.edges.length,
+     '右侧边说明列出全部边', '实际 ' + (collapsedNetwork.match(/class="edge-row /g) || []).length);
+emit((collapsedNetwork.match(/data-edge-group="/g) || []).length > 1, '边说明按源域分组');
+emit((collapsedNetwork.match(/data-edge-key=/g) || []).length >= data.edges.length,
+     '边行与连线共享 key', '实际 ' + (collapsedNetwork.match(/data-edge-key=/g) || []).length);
+emit((renderNetwork(data, state, {expandAll: true}).match(/data-node=/g) || []).length === data.nodes.length,
+     '关系网全部展开含全部节点');
 var kinds = ['提供', '依赖', '替代', '兜底'];
 emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
 var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
@@ -251,11 +284,9 @@ var oneGroup = renderNetwork(data, {}, {group: 'core-control'});
 var oneHubs = oneGroup.match(/data-hub="/g) || [];
 emit(oneHubs.length === 1, '按域过滤后只显示该域中心', '实际 ' + oneHubs.length);
 emit(oneGroup.indexOf('无节点') === -1, '按域过滤后不显示空域中心');
-var edgeLabels = views.network.match(/data-edge-kind="/g) || [];
-emit(edgeLabels.length >= data.edges.length, '关系网每条边都有标签', '实际 ' + edgeLabels.length);
 emit(kinds.every(function (k) {
-  return views.network.indexOf('data-edge-kind="' + k + '"') !== -1;
-}), '四种边标签画在关系网图上');
+  return views.network.indexOf('kind-' + k) !== -1;
+}), '四种边类型在图与右侧说明中可辨');
 emit(views.network.indexOf('外围体系') !== -1, '关系网标出内核与外围两层');
 var lines = views.network.match(/<line /g) || [];
 emit(lines.length >= data.groups.length, '关系网绘制中心到域中心的连线', '实际 ' + lines.length);
@@ -283,7 +314,7 @@ emit(stageBad.length === 0, '生命周期各阶段含全部标记节点', '缺 '
 emit(views.lifecycle.indexOf('data-stage="other"') === -1, '生命周期无其他兜底阶段');
 
 // L1 状态标签与档位
-var layeredStatus = renderLayered(data, {etcd: '部分'}, {});
+var layeredStatus = renderLayered(data, {etcd: '部分'}, {expandAll: true});
 emit(layeredStatus.indexOf('现状：部分') !== -1 && layeredStatus.indexOf('参考：应有') !== -1,
      'L1 节点分列显示参考档与读者现状');
 var minimalView = renderLayered(data, {}, {tier: 'minimal'});

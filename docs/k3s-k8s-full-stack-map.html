@@ -34,29 +34,75 @@ input[type="search"] { min-width: 180px; cursor: text; }
 .status-badge[data-status="不适用"] { background: #8b949e; color: #0d1117; border-color: #8b949e; }
 a { color: #58a6ff; }
 .export-hint { color: #8b949e; font-size: 12px; }
-.network { position: relative; min-height: 1500px; margin-top: 8px; }
+.layered { margin-top: 8px; }
+.net-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.tier-block { margin: 16px 0; }
+.tier-block > h2 { margin: 0; font-size: 15px; color: #79c0ff; border-left: 3px solid #1f6feb; padding-left: 8px; }
+.tier-meta { margin: 2px 0 8px 11px; color: #8b949e; font-size: 12px; }
+.group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.group-skeleton { border: 1px solid #30363d; border-radius: 6px; background: #161b22; overflow: hidden; }
+.group-skeleton.core { border-color: #1f6feb; }
+.group-skeleton.ext { border-color: #9e6a03; }
+.group-skeleton.open { box-shadow: 0 0 0 1px #58a6ff; }
+.group-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; border: 0; border-radius: 0; background: none; text-align: left; font-size: 12px; }
+.group-head:hover { background: #21262d; }
+.chevron { display: inline-block; color: #8b949e; transition: transform .15s; }
+.group-skeleton.open .chevron { transform: rotate(90deg); }
+.group-count { margin-left: auto; color: #8b949e; font-size: 11px; }
+.group-children { padding: 8px; border-top: 1px solid #21262d; }
+.group-children .node { min-height: 0; padding: 6px 8px; font-size: 12px; }
+.network { position: relative; }
+.net-layout { display: flex; gap: 10px; align-items: stretch; }
+.net-viewport { position: relative; flex: 1 1 auto; min-width: 0; height: 620px; overflow: hidden; border: 1px solid #30363d; border-radius: 8px; background: #0d1117; cursor: grab; }
+.net-viewport:active { cursor: grabbing; }
+.net-canvas { position: absolute; inset: 0; transform-origin: center center; }
 .network-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.network-svg .ring { fill: none; stroke: #30363d; stroke-width: .15; stroke-dasharray: .8 .8; }
 .network-svg line { stroke: #30363d; stroke-width: 0.25; }
-.network-svg .edge-line { stroke: #9e6a03; stroke-width: 0.18; opacity: 0.6; }
-.net-edge-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 0 2px; background: #0d1117cc; color: #d29922; font-size: 9px; pointer-events: none; }
-.priority { display: inline-block; min-width: 26px; color: #79c0ff; font-weight: 600; }
-.net-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 12px 20px; border: 2px solid #1f6feb; border-radius: 999px; background: #0d1117; font-weight: 700; }
-.net-tier { position: absolute; z-index: 2; color: #8b949e; font-size: 12px; letter-spacing: 1px; }
-.core-tier { left: 50%; top: 19%; transform: translateX(-50%); }
-.ext-tier { right: 2%; top: 2%; }
-.net-hub { position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 176px; padding: 6px; border: 1px solid #30363d; border-radius: 8px; background: #161b22ee; }
-.net-hub h4 { margin: 0 0 4px; font-size: 12px; color: #e6edf3; text-align: center; }
+.network-svg .spoke-line { stroke: #21262d; stroke-width: .18; }
+.network-svg .edge-line { stroke-width: 0.16; opacity: 0.65; transition: opacity .12s, stroke-width .12s; }
+.network-svg .edge-line.kind-提供 { stroke: #79c0ff; }
+.network-svg .edge-line.kind-依赖 { stroke: #d29922; }
+.network-svg .edge-line.kind-替代 { stroke: #bc8cff; }
+.network-svg .edge-line.kind-兜底 { stroke: #f85149; }
+.net-canvas.focused .edge-line { opacity: 0.1; }
+.net-canvas.focused .edge-line.related, .network-svg .edge-line.hi { opacity: 1; stroke-width: 0.5; }
+.net-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding: 12px 20px; border: 2px solid #1f6feb; border-radius: 999px; background: #0d1117; font-weight: 700; }
+.net-tier { position: absolute; z-index: 2; color: #8b949e; font-size: 12px; letter-spacing: 1px; pointer-events: none; }
+.core-tier { left: 50%; top: 20%; transform: translateX(-50%); color: #79c0ff; }
+.ext-tier { left: 2%; top: 2%; color: #d29922; }
+.net-hub { position: absolute; transform: translate(-50%, -50%); z-index: 4; width: 116px; border: 1px solid #30363d; border-radius: 6px; background: #161b22ee; }
+.net-hub.core { border-color: #1f6feb; }
 .net-hub.ext { border-color: #9e6a03; }
-.hub-nodes { display: flex; flex-wrap: wrap; gap: 3px; }
+.net-hub.open { border-color: #58a6ff; box-shadow: 0 0 0 1px #58a6ff; z-index: 8; }
+.hub-head { display: block; width: 100%; padding: 5px; border: 0; border-radius: 0; background: none; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-head:hover { background: #21262d; }
 .net-spoke { flex: 1 1 100%; }
-.net-node { min-height: 0; padding: 3px 5px; font-size: 11px; gap: 2px; }
+.hub-nodes { display: flex; flex-direction: column; gap: 3px; max-height: 150px; overflow: auto; padding: 5px 6px; border-top: 1px solid #21262d; }
+.net-node { min-height: 0; padding: 3px 5px; font-size: 10px; gap: 2px; }
 .net-node .node-role { display: none; }
-.net-node .badges { margin-top: 2px; }
-.net-legend { color: #8b949e; font-size: 12px; margin-bottom: 8px; }
-.edges { position: relative; z-index: 2; clear: both; padding-top: 16px; }
-.edges { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 12px; font-size: 12px; }
-.edges li { border-bottom: 1px solid #21262d; padding: 3px 0; }
-.edges b { color: #d29922; margin: 0 6px; }
+.net-node .badges { margin-top: 2px; gap: 4px; }
+.net-hover-label { position: absolute; z-index: 7; transform: translate(-50%, -50%); padding: 1px 5px; border: 1px solid #d29922; border-radius: 4px; background: #0d1117; color: #e6edf3; font-size: 10px; white-space: nowrap; pointer-events: none; display: none; }
+.edge-side { flex: 0 0 320px; height: 620px; overflow: auto; border: 1px solid #30363d; border-radius: 8px; background: #161b22; padding: 10px; }
+.edge-side > h3 { margin: 0 0 6px; font-size: 13px; color: #79c0ff; }
+.net-legend { margin: 0 0 10px; color: #8b949e; font-size: 11px; }
+.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 8px; }
+.legend-dot.kind-提供 { background: #79c0ff; }
+.legend-dot.kind-依赖 { background: #d29922; }
+.legend-dot.kind-替代 { background: #bc8cff; }
+.legend-dot.kind-兜底 { background: #f85149; }
+.edge-group { margin-bottom: 8px; border: 1px solid #21262d; border-radius: 5px; }
+.edge-group > h4 { margin: 0; padding: 5px 7px; background: #21262d; color: #e6edf3; font-size: 11px; }
+.edge-rows { padding: 2px 0; }
+.edge-row { display: flex; align-items: center; gap: 5px; padding: 2px 7px; color: #c9d1d9; font-size: 10px; cursor: pointer; transition: opacity .12s; }
+.edge-row:hover, .edge-row.hi { background: #21262d; }
+.edge-row b { margin-left: auto; font-size: 10px; }
+.edge-row.kind-提供 b { color: #79c0ff; }
+.edge-row.kind-依赖 b { color: #d29922; }
+.edge-row.kind-替代 b { color: #bc8cff; }
+.edge-row.kind-兜底 b { color: #f85149; }
+.network.focused .edge-row { opacity: 0.45; }
+.network.focused .edge-row.related { opacity: 1; }
 .checklist table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .checklist td, .checklist th { border: 1px solid #30363d; padding: 6px 8px; text-align: left; vertical-align: top; }
 .checklist label { display: inline-block; margin: 0 10px 4px 0; white-space: nowrap; }
@@ -87,6 +133,11 @@ code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding:
   .status-badge[data-status="不适用"] { background: #999 !important; }
   a { color: #000; text-decoration: underline; }
   .node, .domain, .stage, tr { break-inside: avoid; }
+  .net-toolbar button, .net-hover-label { display: none !important; }
+  .net-viewport, .edge-side { height: auto; overflow: visible; border: 0; }
+  .net-canvas { position: static; transform: none !important; }
+  .net-layout { display: block; }
+  .net-hub { break-inside: avoid; }
 }
 </style>
 </head>
@@ -3008,17 +3059,75 @@ function cardList(nodes, state, opts) {
   return nodes.map(function (n) { return nodeCard(n, state, opts); }).join('');
 }
 
+/* 折叠状态：默认全收缩；显式展开优先，过滤/搜索/非默认档位时自动展开命中项 */
+function expandedMap(v) {
+  var m = {};
+  if (Array.isArray(v)) {
+    v.forEach(function (id) { m[id] = true; });
+  } else {
+    var s = normalizeState(v);
+    Object.keys(s).forEach(function (k) { if (s[k]) m[k] = true; });
+  }
+  return m;
+}
+
+function expansion(data, opts) {
+  var o = opts || {};
+  var groups = (data && data.groups) || [];
+  var sel = expandedMap(o.expanded);
+  var explicit = !!o.expandAll || Object.keys(sel).length > 0;
+  var s = normalizeState(o.state);
+  var hasState = Object.keys(s).some(function (k) { return !!s[k]; });
+  var forced = !explicit && !!(o.query || (o.group && o.group !== 'all') ||
+    o.gapsOnly || (o.tier && o.tier !== 'full') || hasState);
+  var all = !!o.expandAll || forced;
+  return {
+    all: all,
+    open: function (gid) { return all || !!sel[gid]; },
+    count: function () {
+      return all ? groups.length : groups.filter(function (g) { return sel[g.id]; }).length;
+    },
+    full: all || (groups.length > 0 && groups.every(function (g) { return sel[g.id]; }))
+  };
+}
+
+function groupToggleButton(ex, groups) {
+  return '<button type="button" data-action="toggle-groups">' +
+    (ex.full ? '收缩全部' : '展开全部') + '</button>' +
+    '<span class="hint">已展开 ' + ex.count() + ' / ' + groups.length + ' 域</span>';
+}
+
 function renderLayered(data, state, opts) {
   var o = opts || {};
   var nodes = visibleNodes(data, o);
   var groups = (data && data.groups) || [];
-  return groups.map(function (g) {
-    var own = nodes.filter(function (n) { return n.group === g.id; });
-    if (!own.length) return '';
-    return '<section class="domain" data-group="' + esc(g.id) + '">' +
-      '<h3>' + esc(g.name) + '</h3><div class="cards">' +
-      cardList(own, state, o) + '</div></section>';
-  }).join('');
+  var ex = expansion(data, o);
+  var core = groups.filter(function (g) { return g.id.indexOf('core-') === 0; });
+  var ext = groups.filter(function (g) { return g.id.indexOf('core-') !== 0; });
+
+  function tierBlock(label, list, cls) {
+    var ownCount = 0;
+    var cards = list.map(function (g) {
+      var own = nodes.filter(function (n) { return n.group === g.id; });
+      ownCount += own.length;
+      var open = ex.open(g.id);
+      return '<section class="group-skeleton ' + cls + (open ? ' open' : '') +
+        '" data-group="' + esc(g.id) + '">' +
+        '<button type="button" class="group-head" data-group-toggle="' + esc(g.id) +
+        '" aria-expanded="' + open + '"><span class="chevron">▶</span>' +
+        '<span>' + esc(g.name) + '</span>' +
+        '<span class="group-count">' + own.length + ' 项</span></button>' +
+        (open ? '<div class="cards group-children">' + cardList(own, state, o) + '</div>' : '') +
+        '</section>';
+    }).join('');
+    return '<section class="tier-block ' + cls + '-skeleton"><h2>' + label + '</h2>' +
+      '<p class="tier-meta">' + list.length + ' 组 · ' + ownCount + ' 节点</p>' +
+      '<div class="group-grid">' + cards + '</div></section>';
+  }
+
+  return '<div class="layered"><div class="net-toolbar">' +
+    groupToggleButton(ex, groups) + '</div>' +
+    tierBlock('核心', core, 'core') + tierBlock('外围', ext, 'ext') + '</div>';
 }
 
 function compactNode(n, state, opts) {
@@ -3043,59 +3152,89 @@ function renderNetwork(data, state, opts) {
   var groups = allGroups.filter(function (g) {
     return nodes.some(function (n) { return n.group === g.id; });
   });
+  var ex = expansion(data, o);
   var core = groups.filter(function (g) { return g.id.indexOf('core-') === 0; });
   var ext = groups.filter(function (g) { return g.id.indexOf('core-') !== 0; });
   var points = [];
   core.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, core.length, 27)}); });
   ext.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, ext.length, 43)}); });
-  var lines = points.map(function (e) {
+  var pointOf = {};
+  points.forEach(function (e) { pointOf[e.g.id] = e.p; });
+
+  var rings = '<circle class="ring" cx="50" cy="50" r="27"/>' +
+    '<circle class="ring" cx="50" cy="50" r="43"/>';
+  var spokes = points.map(function (e) {
     return '<line class="spoke-line" x1="50" y1="50" x2="' + e.p.x.toFixed(2) +
       '" y2="' + e.p.y.toFixed(2) + '" />';
   }).join('');
   var hubs = points.map(function (e) {
     var own = nodes.filter(function (n) { return n.group === e.g.id; });
-    var chips = own.map(function (n) { return compactNode(n, state, o); }).join('');
+    var open = ex.open(e.g.id);
     var kind = e.g.id.indexOf('core-') === 0 ? 'core' : 'ext';
-    return '<div class="net-hub ' + kind + '" data-hub="' + esc(e.g.id) +
-      '" style="left:' + e.p.x.toFixed(2) + '%;top:' + e.p.y.toFixed(2) + '%">' +
-      '<h4>' + esc(e.g.name) + '</h4><div class="hub-nodes">' + chips + '</div></div>';
+    return '<div class="net-hub ' + kind + (open ? ' open' : '') +
+      '" data-hub="' + esc(e.g.id) + '" data-hub-x="' + e.p.x.toFixed(2) +
+      '" data-hub-y="' + e.p.y.toFixed(2) + '" style="left:' + e.p.x.toFixed(2) +
+      '%;top:' + e.p.y.toFixed(2) + '%">' +
+      '<button type="button" class="hub-head" data-group-toggle="' + esc(e.g.id) +
+      '" aria-expanded="' + open + '">' + esc(e.g.name) + '</button>' +
+      (open ? '<div class="hub-nodes net-spoke">' +
+        own.map(function (n) { return compactNode(n, state, o); }).join('') + '</div>' : '') +
+      '</div>';
   }).join('');
-  var pointOf = {};
-  points.forEach(function (e) { pointOf[e.g.id] = e.p; });
-  var groupOf = {};
-  ((data && data.nodes) || []).forEach(function (n) { groupOf[n.id] = n.group; });
+
+  var nameOf = {}, groupOf = {}, groupName = {};
+  ((data && data.nodes) || []).forEach(function (n) { nameOf[n.id] = n.name; groupOf[n.id] = n.group; });
+  allGroups.forEach(function (g) { groupName[g.id] = g.name; });
   var ids = {};
   nodes.forEach(function (n) { ids[n.id] = true; });
   var edges = ((data && data.edges) || []).filter(function (e) {
     return ids[e.from] && ids[e.to];
   });
   var edgeSvg = '';
-  var edgeLabels = '';
+  var rowsByGroup = {};
   edges.forEach(function (e, i) {
-    var a = pointOf[groupOf[e.from]];
-    var b = pointOf[groupOf[e.to]];
-    if (!a || !b) return;
-    var midX = (a.x + b.x) / 2;
-    var midY = (a.y + b.y) / 2 + ((i % 5) - 2) * 1.1;
-    edgeSvg += '<line class="edge-line" data-edge-kind="' + esc(e.kind) +
-      '" x1="' + a.x.toFixed(2) + '" y1="' + a.y.toFixed(2) +
-      '" x2="' + b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '" />';
-    edgeLabels += '<span class="net-edge-label" data-edge-kind="' + esc(e.kind) +
-      '" style="left:' + midX.toFixed(2) + '%;top:' + midY.toFixed(2) + '%">' +
-      esc(e.kind) + '</span>';
+    var fg = groupOf[e.from], tg = groupOf[e.to];
+    var key = 'e' + i;
+    var a = pointOf[fg], b = pointOf[tg];
+    if (a && b && fg !== tg) {
+      edgeSvg += '<line class="edge-line kind-' + esc(e.kind) + '" data-edge-kind="' +
+        esc(e.kind) + '" data-edge-key="' + key + '" data-edge-from="' + esc(fg) +
+        '" data-edge-to="' + esc(tg) + '" x1="' + a.x.toFixed(2) + '" y1="' +
+        a.y.toFixed(2) + '" x2="' + b.x.toFixed(2) + '" y2="' + b.y.toFixed(2) + '" />';
+    }
+    (rowsByGroup[fg] = rowsByGroup[fg] || []).push(
+      '<div class="edge-row kind-' + esc(e.kind) + '" data-edge-key="' + key +
+      '" data-edge-kind="' + esc(e.kind) + '" data-edge-source="' + esc(fg) +
+      '" data-edge-target="' + esc(tg) + '"><span>' + esc(nameOf[e.from]) +
+      ' → ' + esc(nameOf[e.to]) + '</span><b>' + esc(e.kind) + '</b></div>');
   });
-  var edgeList = edges.map(function (e) {
-    return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
-      '</b><span>' + esc(e.to) + '</span></li>';
+
+  var side = allGroups.filter(function (g) { return rowsByGroup[g.id]; }).map(function (g) {
+    return '<section class="edge-group" data-edge-group="' + esc(g.id) + '">' +
+      '<h4>' + esc(g.name) + ' · ' + rowsByGroup[g.id].length + ' 条</h4>' +
+      '<div class="edge-rows">' + rowsByGroup[g.id].join('') + '</div></section>';
   }).join('');
-  return '<div class="network">' +
-    '<div class="net-legend">内核 5 组 · 外围体系 12 域 · 连线标注：提供 / 依赖 / 替代 / 兜底</div>' +
+
+  return '<div class="network"><div class="net-toolbar">' +
+    groupToggleButton(ex, groups) +
+    '<span class="hint">拖拽平移 · 滚轮缩放 · 悬停右侧边行看对应连线</span>' +
+    '<button type="button" data-action="zoom-in">＋</button>' +
+    '<button type="button" data-action="zoom-out">－</button>' +
+    '<button type="button" data-action="zoom-reset">复位</button></div>' +
+    '<div class="net-layout"><div class="net-viewport" data-net-viewport>' +
+    '<div class="net-canvas">' + rings + spokes +
     '<svg class="network-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
-    lines + edgeSvg + '</svg>' +
+    edgeSvg + '</svg>' +
     '<div class="net-core">集群内核</div>' +
     '<div class="net-tier core-tier">内核组件</div>' +
-    '<div class="net-tier ext-tier">外围体系</div>' + hubs + edgeLabels +
-    '<ul class="edges">' + edgeList + '</ul></div>';
+    '<div class="net-tier ext-tier">外围体系</div>' +
+    '<div class="net-hover-label"></div>' + hubs + '</div></div>' +
+    '<aside class="edge-side"><h3>边说明 · 按源域分组</h3>' +
+    '<p class="net-legend">图例：<span class="legend-dot kind-提供"></span>提供' +
+    '<span class="legend-dot kind-依赖"></span>依赖' +
+    '<span class="legend-dot kind-替代"></span>替代' +
+    '<span class="legend-dot kind-兜底"></span>兜底</p>' + side +
+    '</aside></div></div>';
 }
 
 function renderLifecycle(data, state, opts) {
@@ -3249,11 +3388,21 @@ function exportChecklist(data, state) {
   var state = safeGetState();
   var stateKey = STATE_KEY;
   var ui = {level: 'L1', view: 'layered', tier: 'full', group: 'all',
-            query: '', gapsOnly: false, selected: null};
+            query: '', gapsOnly: false, selected: null, expanded: {},
+            pan: {x: 0, y: 0, s: 1}};
+
+  function allExpanded() {
+    return data.groups.length > 0 && data.groups.every(function (g) {
+      return !!ui.expanded[g.id];
+    });
+  }
 
   function opts() {
-    return {tier: ui.tier, group: ui.group, query: ui.query,
-            gapsOnly: ui.gapsOnly, state: state};
+    var o = {tier: ui.tier, group: ui.group, query: ui.query,
+             gapsOnly: ui.gapsOnly, expanded: ui.expanded,
+             expandAll: allExpanded()};
+    if (ui.gapsOnly) o.state = state;
+    return o;
   }
 
   function button(label, attr, value, active) {
@@ -3310,8 +3459,39 @@ function exportChecklist(data, state) {
     return renderLayered(data, state, o);
   }
 
+  function applyPan() {
+    var canvas = app.querySelector('.net-canvas');
+    if (canvas) canvas.style.transform = 'translate(' + ui.pan.x + 'px,' +
+      ui.pan.y + 'px) scale(' + ui.pan.s + ')';
+  }
+
+  function syncFocus() {
+    var root = app.querySelector('.network');
+    var canvas = app.querySelector('.net-canvas');
+    if (!root || !canvas) return;
+    var open = [];
+    app.querySelectorAll('.net-hub.open').forEach(function (h) {
+      open.push(h.getAttribute('data-hub'));
+    });
+    var partial = open.length > 0 && open.length < data.groups.length;
+    root.classList.toggle('focused', partial);
+    canvas.classList.toggle('focused', partial);
+    app.querySelectorAll('.edge-line').forEach(function (line) {
+      line.classList.toggle('related',
+        open.indexOf(line.getAttribute('data-edge-from')) !== -1 ||
+        open.indexOf(line.getAttribute('data-edge-to')) !== -1);
+    });
+    app.querySelectorAll('.edge-row').forEach(function (row) {
+      row.classList.toggle('related',
+        open.indexOf(row.getAttribute('data-edge-source')) !== -1 ||
+        open.indexOf(row.getAttribute('data-edge-target')) !== -1);
+    });
+  }
+
   function render() {
     app.innerHTML = toolbar() + body();
+    applyPan();
+    syncFocus();
   }
 
   function setStatus(id, value) {
@@ -3327,8 +3507,49 @@ function exportChecklist(data, state) {
     return null;
   }
 
+  function highlight(key, on, row) {
+    app.querySelectorAll('[data-edge-key="' + key + '"]').forEach(function (el) {
+      el.classList.toggle('hi', on);
+    });
+    var label = app.querySelector('.net-hover-label');
+    if (!label) return;
+    if (!on) { label.style.display = 'none'; return; }
+    var line = app.querySelector('.edge-line[data-edge-key="' + key + '"]');
+    var x, y, kind;
+    if (line) {
+      x = (parseFloat(line.getAttribute('x1')) + parseFloat(line.getAttribute('x2'))) / 2;
+      y = (parseFloat(line.getAttribute('y1')) + parseFloat(line.getAttribute('y2'))) / 2;
+      kind = line.getAttribute('data-edge-kind');
+    } else if (row) {
+      var hub = app.querySelector('.net-hub[data-hub="' +
+        row.getAttribute('data-edge-source') + '"]');
+      if (!hub) { label.style.display = 'none'; return; }
+      x = parseFloat(hub.getAttribute('data-hub-x'));
+      y = parseFloat(hub.getAttribute('data-hub-y')) + 4;
+      kind = row.getAttribute('data-edge-kind');
+    } else { label.style.display = 'none'; return; }
+    label.textContent = kind;
+    label.style.left = x + '%';
+    label.style.top = y + '%';
+    label.style.display = 'block';
+  }
+
+  function revealGroup(gid) {
+    var side = app.querySelector('.edge-side');
+    var sec = app.querySelector('.edge-group[data-edge-group="' + gid + '"]');
+    if (side && sec) side.scrollTop = Math.max(0, sec.offsetTop - side.offsetTop - 4);
+  }
+
   app.addEventListener('click', function (ev) {
     var t;
+    if ((t = closest(ev.target, 'data-group-toggle'))) {
+      var gid = t.getAttribute('data-group-toggle');
+      if (ui.expanded[gid]) delete ui.expanded[gid];
+      else ui.expanded[gid] = true;
+      render();
+      if (ui.view === 'network') revealGroup(gid);
+      return;
+    }
     if ((t = closest(ev.target, 'data-level'))) {
       ui.level = t.getAttribute('data-level'); render(); return;
     }
@@ -3346,6 +3567,19 @@ function exportChecklist(data, state) {
     }
     if ((t = closest(ev.target, 'data-action'))) {
       var action = t.getAttribute('data-action');
+      if (action === 'toggle-groups') {
+        if (allExpanded()) ui.expanded = {};
+        else data.groups.forEach(function (g) { ui.expanded[g.id] = true; });
+        render(); return;
+      }
+      if (action === 'zoom-in' || action === 'zoom-out' || action === 'zoom-reset') {
+        if (action === 'zoom-reset') ui.pan = {x: 0, y: 0, s: 1};
+        else {
+          var factor = action === 'zoom-in' ? 1.15 : 1 / 1.15;
+          ui.pan.s = Math.min(2.2, Math.max(0.55, ui.pan.s * factor));
+        }
+        applyPan(); return;
+      }
       if (action === 'back') { ui.selected = null; render(); }
       if (action === 'clear') {
         data.nodes.forEach(function (n) { state = safeSetState(n.id, '未评估'); });
@@ -3379,6 +3613,43 @@ function exportChecklist(data, state) {
       }
     }
   });
+
+  app.addEventListener('mouseover', function (ev) {
+    var t = closest(ev.target, 'data-edge-key');
+    if (!t) return;
+    if (t.classList.contains('edge-row')) highlight(t.getAttribute('data-edge-key'), true, t);
+    else if (t.classList.contains('edge-line')) highlight(t.getAttribute('data-edge-key'), true, null);
+  });
+
+  app.addEventListener('mouseout', function (ev) {
+    var t = closest(ev.target, 'data-edge-key');
+    if (!t) return;
+    if (t.classList.contains('edge-row')) highlight(t.getAttribute('data-edge-key'), false, t);
+    else if (t.classList.contains('edge-line')) highlight(t.getAttribute('data-edge-key'), false, null);
+  });
+
+  var drag = null;
+  app.addEventListener('mousedown', function (ev) {
+    if (!closest(ev.target, 'data-net-viewport')) return;
+    if (closest(ev.target, 'data-group-toggle') || closest(ev.target, 'data-node') ||
+        closest(ev.target, 'data-action')) return;
+    drag = {x: ev.clientX, y: ev.clientY, ox: ui.pan.x, oy: ui.pan.y};
+  });
+  window.addEventListener('mousemove', function (ev) {
+    if (!drag) return;
+    ui.pan.x = drag.ox + (ev.clientX - drag.x);
+    ui.pan.y = drag.oy + (ev.clientY - drag.y);
+    applyPan();
+  });
+  window.addEventListener('mouseup', function () { drag = null; });
+
+  app.addEventListener('wheel', function (ev) {
+    if (!closest(ev.target, 'data-net-viewport')) return;
+    ev.preventDefault();
+    var factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
+    ui.pan.s = Math.min(2.2, Math.max(0.55, ui.pan.s * factor));
+    applyPan();
+  }, {passive: false});
 
   app.addEventListener('change', function (ev) {
     var el = ev.target;
