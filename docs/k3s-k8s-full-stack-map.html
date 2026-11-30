@@ -33,7 +33,23 @@ input[type="search"] { min-width: 180px; cursor: text; }
 .status-badge[data-status="未覆盖"] { color: #f85149; border-color: #da3633; }
 a { color: #58a6ff; }
 .export-hint { color: #8b949e; font-size: 12px; }
-.network .hub { display: inline-block; padding: 8px 16px; border: 2px solid #1f6feb; border-radius: 999px; margin: 4px 0 12px; font-weight: 600; }
+.network { position: relative; min-height: 1500px; margin-top: 8px; }
+.network-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.network-svg line { stroke: #30363d; stroke-width: 0.25; }
+.net-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 12px 20px; border: 2px solid #1f6feb; border-radius: 999px; background: #0d1117; font-weight: 700; }
+.net-tier { position: absolute; z-index: 2; color: #8b949e; font-size: 12px; letter-spacing: 1px; }
+.core-tier { left: 50%; top: 19%; transform: translateX(-50%); }
+.ext-tier { right: 2%; top: 2%; }
+.net-hub { position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 176px; padding: 6px; border: 1px solid #30363d; border-radius: 8px; background: #161b22ee; }
+.net-hub h4 { margin: 0 0 4px; font-size: 12px; color: #e6edf3; text-align: center; }
+.net-hub.ext { border-color: #9e6a03; }
+.hub-nodes { display: flex; flex-wrap: wrap; gap: 3px; }
+.net-spoke { flex: 1 1 100%; }
+.net-node { min-height: 0; padding: 3px 5px; font-size: 11px; gap: 2px; }
+.net-node .node-role { display: none; }
+.net-node .badges { margin-top: 2px; }
+.net-legend { color: #8b949e; font-size: 12px; margin-bottom: 8px; }
+.edges { position: relative; z-index: 2; clear: both; padding-top: 16px; }
 .edges { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 12px; font-size: 12px; }
 .edges li { border-bottom: 1px solid #21262d; padding: 3px 0; }
 .edges b { color: #d29922; margin: 0 6px; }
@@ -46,6 +62,12 @@ a { color: #58a6ff; }
 .detail dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; }
 .detail dt { color: #8b949e; }
 .detail dd { margin: 0; }
+.hardening { margin-top: 18px; max-width: 980px; }
+.hardening h3 { font-size: 15px; color: #e6edf3; }
+.hardening ol { padding-left: 22px; }
+.hardening li { margin-bottom: 14px; line-height: 1.5; }
+.hardening b { color: #79c0ff; }
+code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid #30363d; border-radius: 4px; background: #161b22; color: #a5d6ff; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
 .export { white-space: pre-wrap; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; max-height: 420px; overflow: auto; }
 .empty { color: #8b949e; }
 @media print {
@@ -56,7 +78,8 @@ a { color: #58a6ff; }
   .toolbar { position: static; border: 0; padding: 0; }
   h1, .node-name, .detail h2, .domain > h3, .stage > h3 { color: #000; }
   .subtitle, .node-role, .label, .hint, .enums, .empty, .badges, .export-hint { color: #444; }
-  .ref-badge, .status-badge { color: #000 !important; border-color: #999; }
+  .ref-badge, .status-badge, code { color: #000 !important; border-color: #999; }
+  .hardening b { color: #000; }
   a { color: #000; text-decoration: underline; }
   .node, .domain, .stage, tr { break-inside: avoid; }
 }
@@ -176,6 +199,20 @@ a { color: #58a6ff; }
         "core",
         "deploy",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "关闭匿名访问与非安全端口",
+          "param": "--anonymous-auth=false --insecure-port=0",
+          "cmd": "grep -E \"anonymous-auth|insecure-port\" /etc/kubernetes/manifests/kube-apiserver.yaml",
+          "check": "kubectl --as=system:anonymous get ns"
+        },
+        {
+          "item": "开启审计策略与集中留存",
+          "param": "--audit-policy-file=/etc/kubernetes/audit-policy.yaml --audit-log-path=/var/log/kubernetes/audit.log",
+          "cmd": "kubectl -n kube-system get pod -l component=kube-apiserver -o yaml | grep audit-",
+          "check": "kubectl -n kube-system logs -l component=kube-apiserver --tail=20 | grep audit"
+        }
       ]
     },
     {
@@ -195,6 +232,20 @@ a { color: #58a6ff; }
         "core",
         "recover",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "设置后端配额与自动压缩",
+          "param": "--quota-backend-bytes=8589934592 --auto-compaction-retention=1",
+          "cmd": "ps -ef | grep \"[e]tcd\" | grep -E \"quota-backend|auto-compaction\"",
+          "check": "ETCDCTL_API=3 etcdctl endpoint status --write-out=table"
+        },
+        {
+          "item": "每日快照并校验可恢复",
+          "param": "snapshot 0 3 * * *; retention 30d",
+          "cmd": "ETCDCTL_API=3 etcdctl snapshot save /backup/etcd-$(date +%F).db",
+          "check": "ETCDCTL_API=3 etcdctl snapshot status /backup/etcd-$(date +%F).db --write-out=table"
+        }
       ]
     },
     {
@@ -213,6 +264,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "开启调度 profiling 白名单并限流",
+          "param": "--profiling=false --leader-elect=true",
+          "cmd": "kubectl -n kube-system get pod -l component=kube-scheduler -o yaml | grep -E \"profiling|leader-elect\"",
+          "check": "kubectl -n kube-system get lease -o wide | grep scheduler"
+        },
+        {
+          "item": "配置Pod拓扑分布约束",
+          "param": "topologySpreadConstraints maxSkew=1 whenUnsatisfiable=DoNotSchedule",
+          "cmd": "kubectl get deploy -A -o jsonpath=\"{range .items[*]}{.metadata.name}{\\n}{end}\"",
+          "check": "kubectl describe pod -A | grep -A3 \"Topology Spread Constraints\""
+        }
       ]
     },
     {
@@ -231,6 +296,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "关闭不安全端口并限制绑定",
+          "param": "--insecure-port=0 --bind-address=127.0.0.1 --leader-elect=true",
+          "cmd": "grep -E \"insecure-port|bind-address\" /etc/kubernetes/manifests/kube-controller-manager.yaml",
+          "check": "kubectl -n kube-system get endpoints kube-controller-manager -o yaml"
+        },
+        {
+          "item": "开启 Secret 控制器签名与轮换监控",
+          "param": "--cluster-signing-cert-file=/etc/kubernetes/pki/ca.crt",
+          "cmd": "kubectl -n kube-system get pod -l component=kube-controller-manager -o yaml | grep cluster-signing",
+          "check": "kubectl get csr -A --sort-by=.metadata.creationTimestamp | tail -10"
+        }
       ]
     },
     {
@@ -250,6 +329,20 @@ a { color: #58a6ff; }
         "core",
         "deploy",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "最小云 API 权限与独占 ServiceAccount",
+          "param": "cloud provider IAM role read-only + node/instance write",
+          "cmd": "kubectl -n kube-system get sa cloud-controller-manager -o yaml",
+          "check": "kubectl auth can-i --as=system:serviceaccount:kube-system:cloud-controller-manager list nodes"
+        },
+        {
+          "item": "限制云元数据访问",
+          "param": "IMDSv2 required; hop limit 1",
+          "cmd": "curl -s -o /dev/null -w \"%{http_code}\" 169.254.169.254/latest/meta-data/ -X PUT",
+          "check": "kubectl -n kube-system get pod -l component=cloud-controller-manager -o wide"
+        }
       ]
     },
     {
@@ -269,6 +362,20 @@ a { color: #58a6ff; }
         "core",
         "deploy",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "三副本跨可用区 + 前置四层 LB",
+          "param": "api server replicas >=3; LB health check /readyz",
+          "cmd": "kubectl -n kube-system get pod -l component=kube-apiserver -o wide | wc -l",
+          "check": "kubectl get --raw=/readyz && for i in 1 2 3; do getent hosts API_LB; done"
+        },
+        {
+          "item": "LB 健康检查指向 readyz",
+          "param": "backend probe GET /livez; interval 10s timeout 3s",
+          "cmd": "kubectl -n kube-system get endpoints kubernetes -o yaml",
+          "check": "kubectl --server=API_LB:6443 get --raw=/readyz"
+        }
       ]
     },
     {
@@ -287,6 +394,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "只读端口禁用与认证授权",
+          "param": "--read-only-port=0 --anonymous-auth=false --authorization-mode=Webhook",
+          "cmd": "systemctl cat kubelet | grep -E \"read-only-port|anonymous-auth|authorization-mode\"",
+          "check": "curl -k NODE_IP:10250/pods | head -c 200"
+        },
+        {
+          "item": "启用 rotateCertificates 与保护 cgroup",
+          "param": "--rotate-certificates=true --protect-kernel-defaults=true",
+          "cmd": "grep -E \"rotateCertificates|protectKernelDefaults\" /var/lib/kubelet/config.yaml",
+          "check": "kubectl get csr -A | grep \"kubelet\" | tail -5"
+        }
       ]
     },
     {
@@ -305,6 +426,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "禁用特权容器并收紧默认 capabilities",
+          "param": "default_runtime=runct; no-new-privileges; seccomp default RuntimeDefault",
+          "cmd": "grep -nE \"default_runtime|privileged_without_host_devices\" /etc/containerd/config.toml",
+          "check": "ctr --namespace k8s.io containers info $(ctr -n k8s.io containers ls -q | head -1) | grep -i privileged"
+        },
+        {
+          "item": "镜像仓库走内网镜像与 TLS 校验",
+          "param": "registry mirrors; insecure_skip_verify=false",
+          "cmd": "grep -A6 \"plugins.cri.registry.mirrors\" /etc/containerd/config.toml",
+          "check": "crictl images | head -10"
+        }
       ]
     },
     {
@@ -324,6 +459,20 @@ a { color: #58a6ff; }
         "core",
         "deploy",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": " NetworkPolicy  capable CNI + 关闭 IPVS 例外",
+          "param": "--proxy-mode=ipvs --ipvs-sync-period=30s",
+          "cmd": "kubectl -n kube-system get cm kube-proxy -o yaml | grep -E \"mode|syncPeriod\"",
+          "check": "kubectl get pods -A -o wide | awk \"{print \\$4}\" | sort | uniq -c"
+        },
+        {
+          "item": "固定 podCIDR 与节点可路由校验",
+          "param": "cluster-cidr=10.244.0.0/16; no masquerade for podCIDR",
+          "cmd": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.podCIDR}{\\\"\\n\\\"}{end}\"",
+          "check": "ip route | grep -E \"10.244|flannel|cni\""
+        }
       ]
     },
     {
@@ -342,6 +491,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "内核网络与 cgroup 参数",
+          "param": "net.bridge.bridge-nf-call-iptables=1; fs.inotify.max_user_watches=1048576",
+          "cmd": "sysctl --system; sysctl net.bridge.bridge-nf-call-iptables fs.inotify.max_user_watches",
+          "check": "kubectl get nodes -o wide | awk \"{print \\$5}\""
+        },
+        {
+          "item": "关闭 swap 与透明大页",
+          "param": "swapoff -a; /sys/kernel/mm/transparent_hugepage/enabled=never",
+          "cmd": "swapon --show; cat /sys/kernel/mm/transparent_hugepage/enabled",
+          "check": "kubectl describe node | grep -A2 \"Conditions\" | head -6"
+        }
       ]
     },
     {
@@ -360,6 +523,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "双副本反亲和 + 资源限制",
+          "param": "replicas=2; topologyKey=kubernetes.io/hostname; limits cpu=200m mem=256Mi",
+          "cmd": "kubectl -n kube-system get deploy coredns -o yaml | grep -E \"replicas|topologyKey\"",
+          "check": "kubectl -n kube-system get pod -l k8s-app=kube-dns -o wide"
+        },
+        {
+          "item": "上游 DNS 指向内网递归并审计",
+          "param": "forward . CORP_DNS; cache 30; errors",
+          "cmd": "kubectl -n kube-system get cm coredns -o yaml | grep -A4 forward",
+          "check": "kubectl -n kube-system logs -l k8s-app=kube-dns --tail=20 | grep -i error"
+        }
       ]
     },
     {
@@ -378,6 +555,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "限制 Kubelet 只读端口并 TLS 校验",
+          "param": "--kubelet-preferred-address-types=InternalIP --kubelet-use-node-status-port",
+          "cmd": "kubectl -n kube-system get deploy metrics-server -o yaml | grep kubelet-",
+          "check": "kubectl top nodes"
+        },
+        {
+          "item": "设置资源请求与非特权运行",
+          "param": "requests cpu=100m mem=200Mi; runAsNonRoot=true",
+          "cmd": "kubectl -n kube-system get deploy metrics-server -o jsonpath=\"{.spec.template.spec.securityContext}\"",
+          "check": "kubectl get apiservice v1beta1.metrics.k8s.io -o jsonpath=\"{.status.conditions[*].status}\""
+        }
       ]
     },
     {
@@ -398,6 +589,20 @@ a { color: #58a6ff; }
         "expose",
         "network",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "TLS 强制与 HSTS",
+          "param": "ssl-redirect=true; hsts-max-age=31536000",
+          "cmd": "kubectl -n ingress-nginx get cm ingress-nginx-controller -o yaml | grep -E \"ssl-redirect|hsts\"",
+          "check": "curl -sI -o /dev/null -w \"%{http_code} %{redirect_url}\" app.example.internal"
+        },
+        {
+          "item": "限制后端与默认后端",
+          "param": "allow-snippet-annotations=false; default-backend enabled",
+          "cmd": "kubectl -n ingress-nginx get deploy ingress-nginx-controller -o yaml | grep allow-snippet",
+          "check": "kubectl get ingress -A -o yaml | grep -E \"tls:|host:\" | head -20"
+        }
       ]
     },
     {
@@ -416,6 +621,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "StorageClass 静态加密与回收策略",
+          "param": "encrypted=true; reclaimPolicy=Delete; allowVolumeExpansion=true",
+          "cmd": "kubectl get sc -o yaml | grep -E \"encrypted|reclaimPolicy|allowVolumeExpansion\"",
+          "check": "kubectl get pvc -A | grep -E \"Bound|Pending\""
+        },
+        {
+          "item": "快照与拓扑感知",
+          "param": "VolumeSnapshotClass driver; volumeBindingMode=WaitForFirstConsumer",
+          "cmd": "kubectl get volumesnapshotclass -o yaml | grep driver",
+          "check": "kubectl get volumesnapshot -A"
+        }
       ]
     },
     {
@@ -435,6 +654,20 @@ a { color: #58a6ff; }
         "core",
         "secret",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "Issuer 使用内网 CA 与短有效期",
+          "param": "duration=2160h; renewBefore=360h; issuerRef CA",
+          "cmd": "kubectl get clusterissuer -o yaml | grep -A3 spec",
+          "check": "kubectl get certificate -A --sort-by=.status.notAfter"
+        },
+        {
+          "item": "webhook 多副本跨节点 + 资源限制",
+          "param": "replicas=2; topologyKey=kubernetes.io/hostname",
+          "cmd": "kubectl -n cert-manager get deploy cert-manager-webhook -o yaml | grep -E \"replicas|topologyKey\"",
+          "check": "kubectl -n cert-manager get pod -o wide | grep webhook"
+        }
       ]
     },
     {
@@ -453,6 +686,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "server  HA 前置 LB 与固定 token",
+          "param": "3 server; cluster-init; --tls-san=API_LB",
+          "cmd": "systemctl cat k3s | grep -E \"server|tls-san|cluster-init\"",
+          "check": "kubectl get nodes -l node-role.kubernetes.io/control-plane -o wide"
+        },
+        {
+          "item": "agent 只保留 worker 角色",
+          "param": "k3s agent --server API_LB:6443 --token-file=/etc/rancher/k3s/token",
+          "cmd": "systemctl cat k3s-agent | grep -E \"server|token-file\"",
+          "check": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.metadata.labels}{\\\"\\n\\\"}{end}\""
+        }
       ]
     },
     {
@@ -472,6 +719,20 @@ a { color: #58a6ff; }
         "core",
         "build",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "生产用外部/嵌入式 etcd 而非 SQLite",
+          "param": "datastore-endpoint=etcd; 3 or 5 members",
+          "cmd": "systemctl cat k3s | grep -E \"datastore-endpoint|cluster-init\"",
+          "check": "kubectl get pods -n kube-system -l component=etcd -o wide"
+        },
+        {
+          "item": "嵌入 etcd 定期快照",
+          "param": "k3s etcd-snapshot --schedule \"0 3 * * *\" --retention 30",
+          "cmd": "k3s etcd-snapshot ls",
+          "check": "ls -lh /var/lib/rancher/k3s/server/db/snapshots/ | tail -5"
+        }
       ]
     },
     {
@@ -490,6 +751,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "显式关闭不需要的默认组件",
+          "param": "--disable=traefik --disable=servicelb",
+          "cmd": "systemctl cat k3s | grep -- --disable",
+          "check": "kubectl get pods -A | grep -E \"traefik|svclb\" || echo none"
+        },
+        {
+          "item": "CNI 与 CRI 版本锁定",
+          "param": "flannel version pinned; containerd 1.7.x",
+          "cmd": "crictl version | head -5; kubectl -n kube-flannel get ds -o yaml | grep image:",
+          "check": "kubectl -n kube-flannel get pod -o wide"
+        }
       ]
     },
     {
@@ -509,6 +784,20 @@ a { color: #58a6ff; }
         "core",
         "expose",
         "network"
+      ],
+      "hardening": [
+        {
+          "item": "Ingress 替换为 nginx-ingress NodePort",
+          "param": "disable traefik; controller service nodePort 30080/30444",
+          "cmd": "helm -n ingress-nginx list; kubectl -n ingress-nginx get svc",
+          "check": "curl -sI -o /dev/null -w \"%{http_code}\" NODE_IP:30080"
+        },
+        {
+          "item": "ServiceLB 关闭改用 MetalLB/云LB",
+          "param": "disable servicelb; metallb address-pool",
+          "cmd": "systemctl cat k3s | grep disable; kubectl -n metallb-system get ipaddresspool",
+          "check": "kubectl get svc -A -o wide | grep LoadBalancer"
+        }
       ]
     },
     {
@@ -527,6 +816,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "禁用自动 helm controller 或锁定 chart 版本",
+          "param": "--disable=helm-controller; chart version pinned",
+          "cmd": "systemctl cat k3s | grep -- --disable",
+          "check": "kubectl get helmchart -A"
+        },
+        {
+          "item": "local-path 仅用于开发卷",
+          "param": "storageClass local-path; reclaimPolicy=Delete",
+          "cmd": "kubectl get sc local-path -o yaml | grep reclaimPolicy",
+          "check": "kubectl get pvc -A | grep local-path"
+        }
       ]
     },
     {
@@ -546,6 +849,20 @@ a { color: #58a6ff; }
         "core",
         "build",
         "secret"
+      ],
+      "hardening": [
+        {
+          "item": "token 走加密通道一次性分发",
+          "param": "token-file mode 0600; TTL 24h then rotate",
+          "cmd": "stat -c \"%a %U\" /etc/rancher/k3s/token; k3s token rotate --ttl=24h",
+          "check": "k3s token list"
+        },
+        {
+          "item": "config.yaml 纳入版本控制并校验",
+          "param": "write-kubeconfig-mode=0600; kube-apiserver-arg audit",
+          "cmd": "grep -E \"write-kubeconfig-mode|kube-apiserver-arg\" /etc/rancher/k3s/config.yaml",
+          "check": "stat -c \"%a\" /etc/rancher/k3s/kubeconfig.yaml"
+        }
       ]
     },
     {
@@ -565,6 +882,20 @@ a { color: #58a6ff; }
         "core",
         "recover",
         "upgrade"
+      ],
+      "hardening": [
+        {
+          "item": "升级前 etcd 快照与单节点滚动",
+          "param": "k3s etcd-snapshot save; drain --ignore-daemonsets",
+          "cmd": "kubectl drain NODE --ignore-daemonsets --delete-emptydir-data",
+          "check": "k3s etcd-snapshot ls | tail -3; kubectl get nodes"
+        },
+        {
+          "item": "证书自动轮换与到期检查",
+          "param": "k3s certificate rotate --all; check 90d",
+          "cmd": "k3s certificate rotate --all --format=yaml | head -20",
+          "check": "openssl x509 -in /var/lib/rancher/k3s/server/tls/server.crt -noout -dates"
+        }
       ]
     },
     {
@@ -584,6 +915,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "identity"
+      ],
+      "hardening": [
+        {
+          "item": "清理通配 cluster-admin 绑定",
+          "param": "no \"apiGroups: [\"*\"] resources: [\"*\"] verbs: [\"*\"]\"",
+          "cmd": "kubectl get clusterrolebindings -o json | jq -r \".items[] | select(.roleRef.name==\\\"cluster-admin\\\") | .metadata.name\"",
+          "check": "kubectl auth can-i --list --as=system:serviceaccount:CI_NS:CI_SA"
+        },
+        {
+          "item": "ServiceAccount 关闭自动挂载",
+          "param": "automountServiceAccountToken=false; audience bound token",
+          "cmd": "kubectl get sa -A -o jsonpath=\"{range .items[*]}{.metadata.namespace}/{.metadata.name} {.automountServiceAccountToken}{\\\"\\n\\\"}{end}\"",
+          "check": "kubectl get pods -A -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.serviceAccountName}{\\\"\\n\\\"}{end}\""
+        }
       ]
     },
     {
@@ -603,6 +948,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "先 audit/warn 再 enforce PSA",
+          "param": "pod-security.kubernetes.io/enforce=restricted (per NS)",
+          "cmd": "kubectl label --overwrite ns APP_NS pod-security.kubernetes.io/enforce=restricted",
+          "check": "kubectl apply --dry-run=server -f pod.yaml"
+        },
+        {
+          "item": "webhook 多副本跨节点且设超时",
+          "param": "failurePolicy=Fail; replicas>=2; timeoutSeconds=10",
+          "cmd": "kubectl get validatingwebhookconfiguration -o yaml | grep -E \"failurePolicy|timeoutSeconds\"",
+          "check": "kubectl -n kyverno get pod -o wide | grep -c admission"
+        }
       ]
     },
     {
@@ -622,6 +981,20 @@ a { color: #58a6ff; }
         "core",
         "observe",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "分级审计策略覆盖敏感资源",
+          "param": "Metadata for workloads; RequestResponse for secrets/RBAC",
+          "cmd": "kubectl -n kube-system get cm audit-policy -o yaml | head -40",
+          "check": "kubectl -n kube-system logs -l component=kube-apiserver --tail=50 | grep -c \"secrets\""
+        },
+        {
+          "item": "审计日志集中留存与告警",
+          "param": "retention 365d; SIEM ingest; immutable bucket",
+          "cmd": "ls -lh /var/log/kubernetes/audit.log* | tail -5",
+          "check": "grep -c \"Failed\" /var/log/kubernetes/audit.log"
+        }
       ]
     },
     {
@@ -641,6 +1014,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "secret"
+      ],
+      "hardening": [
+        {
+          "item": "启用 KMS provider 加密 Secret",
+          "param": "EncryptionConfiguration: kms v2; resources secrets",
+          "cmd": "kubectl -n kube-system get cm encryption-config -o yaml | grep -A5 resources",
+          "check": "kubectl get --raw /api/v1/namespaces/default/secrets | head -c 200"
+        },
+        {
+          "item": "定期轮换密钥并验证旧备份可解密",
+          "param": "rotate keys quarterly; etcd snapshot after rotate",
+          "cmd": "kubectl -n kube-system get pod -l component=kube-apiserver -o yaml | grep encryption-provider-config",
+          "check": "ETCDCTL_API=3 etcdctl snapshot status /backup/etcd-latest.db --write-out=table"
+        }
       ]
     },
     {
@@ -660,6 +1047,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "secret"
+      ],
+      "hardening": [
+        {
+          "item": "CA 有效期与签发链检查",
+          "param": "CA 10y; leaf 1y; SAN includes LB IP/DNS",
+          "cmd": "openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -text | grep -A1 \"Subject Alternative\"",
+          "check": "for f in /etc/kubernetes/pki/*.crt; do openssl x509 -in $f -noout -enddate; done"
+        },
+        {
+          "item": "证书到期告警与轮转演练",
+          "param": "alert at 60d remaining; k3s certificate rotate",
+          "cmd": "k3s certificate rotate --all --dry-run 2>/dev/null | head -10",
+          "check": "kubectl get certificates -A --sort-by=.status.notAfter"
+        }
       ]
     },
     {
@@ -679,6 +1080,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "network"
+      ],
+      "hardening": [
+        {
+          "item": "默认拒绝 namespace 流量",
+          "param": "default-deny ingress+egress per namespace",
+          "cmd": "kubectl get networkpolicy -A",
+          "check": "kubectl run probe -n APP_NS --image=busybox --restart=Never -- wget -qO- --timeout=3 SERVICE"
+        },
+        {
+          "item": "放行必要 DNS 与服务依赖",
+          "param": "egress to kube-dns 53/udp; allow app-to-db",
+          "cmd": "kubectl -n APP_NS get netpol -o yaml | grep -A8 egress",
+          "check": "kubectl -n kube-system get pod -l k8s-app=kube-dns -o wide"
+        }
       ]
     },
     {
@@ -697,6 +1112,20 @@ a { color: #58a6ff; }
         "layer0",
         "core",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "RuntimeDefault seccomp 全局启用",
+          "param": "seccompProfile.type=RuntimeDefault; no Unconfined",
+          "cmd": "kubectl get pods -A -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.securityContext.seccompProfile.type}{\\\"\\n\\\"}{end}\"",
+          "check": "kubectl get psp -A 2>/dev/null || kubectl get pods -A | wc -l"
+        },
+        {
+          "item": "禁止 privileged 与 hostPath",
+          "param": "allowPrivilegeEscalation=false; capabilities drop ALL",
+          "cmd": "kubectl get pods -A -o json | jq -r \".items[] | select(.spec.containers[].securityContext.privileged==true) | .metadata.name\"",
+          "check": "kubectl auth can-i --as=system:authenticated create pods"
+        }
       ]
     },
     {
@@ -716,6 +1145,20 @@ a { color: #58a6ff; }
         "core",
         "secure",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "k3s CIS 基线扫描",
+          "param": "kube-bench --benchmark k3s --targets node,controlplane",
+          "cmd": "kube-bench --benchmark k3s --json | jq \".Totals\"",
+          "check": "kube-bench --benchmark k3s | grep -E \"FAIL|WARN\" | head -20"
+        },
+        {
+          "item": "逐条 triage 并纳入 CI 门禁",
+          "param": "FAIL=0 for critical controls; waivers documented",
+          "cmd": "kube-bench --benchmark k3s --json | jq -r \".Controls[].Tests[].Results[] | select(.status==\\\"FAIL\\\") | .test_number\"",
+          "check": "git diff --exit-code docs/kube-bench/"
+        }
       ]
     },
     {
@@ -734,6 +1177,20 @@ a { color: #58a6ff; }
         "ext",
         "infra",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "可用区与故障域分离",
+          "param": ">=3 AZ; control plane spread across AZ",
+          "cmd": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.metadata.labels.topology\\.kubernetes\\.io/zone}{\\\"\\n\\\"}{end}\"",
+          "check": "kubectl get pods -n kube-system -o wide | grep -E \"apiserver|etcd\""
+        },
+        {
+          "item": "云账号最小权限与审计",
+          "param": "separate IAM account; CloudTrail enabled",
+          "cmd": "aws iam list-attached-role-policies --role-name K8S_NODES 2>/dev/null || true",
+          "check": "aws cloudtrail get-trail-status --name CORP_TRAIL 2>/dev/null || true"
+        }
       ]
     },
     {
@@ -752,6 +1209,20 @@ a { color: #58a6ff; }
         "ext",
         "infra",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "控制面与数据面 VLAN 隔离",
+          "param": "mgmt VLAN / workload VLAN; ACL default deny",
+          "cmd": "ip -br addr; ethtool eth0 | grep Speed",
+          "check": "mtr -rwzc 30 API_LB | head -20"
+        },
+        {
+          "item": "链路冗余与 MTU 一致",
+          "param": "bond mode=802.3ad; MTU 9000 end-to-end",
+          "cmd": "cat /proc/net/bonding/bond0 | grep -E \"Mode|MII Status\"",
+          "check": "ping -M do -s 8972 NODE_IP -c 3"
+        }
       ]
     },
     {
@@ -771,6 +1242,20 @@ a { color: #58a6ff; }
         "infra",
         "build",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "内网 DNS 双活与搜索域",
+          "param": "two recursive resolvers; search domain corp.internal",
+          "cmd": "cat /etc/resolv.conf; getent hosts API_LB",
+          "check": "dig +short API_LB @DNS1; dig +short API_LB @DNS2"
+        },
+        {
+          "item": "所有节点时钟同步",
+          "param": "chrony sources >=2; offset <100ms",
+          "cmd": "chronyc sources -v | head -12",
+          "check": "chronyc tracking | grep -E \"System time|Last offset\""
+        }
       ]
     },
     {
@@ -790,6 +1275,20 @@ a { color: #58a6ff; }
         "infra",
         "secure",
         "secret"
+      ],
+      "hardening": [
+        {
+          "item": "离线根 CA + 中间 CA 分层",
+          "param": "root offline; intermediate 1y; CRL/OCSP reachable",
+          "cmd": "openssl x509 -in /etc/kubernetes/pki/ca.crt -noout -subject -issuer -dates",
+          "check": "openssl verify -CAfile /etc/kubernetes/pki/ca.crt /etc/kubernetes/pki/apiserver.crt"
+        },
+        {
+          "item": "证书清单与吊销流程",
+          "param": "inventory all certs; revoke list documented",
+          "cmd": "openssl crl -in ca.crl -noout -text | head -10",
+          "check": "kubectl get secrets -A -o jsonpath=\"{range .items[?(@.type==\\\"kubernetes.io/tls\\\")]}{.metadata.namespace}/{.metadata.name}{\\\"\\n\\\"}{end}\""
+        }
       ]
     },
     {
@@ -808,6 +1307,20 @@ a { color: #58a6ff; }
         "ext",
         "supply",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "状态远端加密与锁定",
+          "param": "S3 backend; versioning; KMS; DynamoDB lock",
+          "cmd": "terraform state list | head -20",
+          "check": "terraform plan -detailed-exitcode; echo $?"
+        },
+        {
+          "item": "最小权限与漂移检测",
+          "param": "plan-only CI role; drift alert",
+          "cmd": "terraform plan -out=tfplan && terraform show -json tfplan | jq \".resource_changes | length\"",
+          "check": "terraform plan -refresh-only -detailed-exitcode; echo $?"
+        }
       ]
     },
     {
@@ -826,6 +1339,20 @@ a { color: #58a6ff; }
         "ext",
         "supply",
         "build"
+      ],
+      "hardening": [
+        {
+          "item": "playbook 幂等与 check 模式",
+          "param": "ansible-playbook --check --diff; vault for secrets",
+          "cmd": "ansible-playbook -i inventory site.yml --check --diff",
+          "check": "ansible-playbook -i inventory site.yml --syntax-check"
+        },
+        {
+          "item": "凭据走 vault 不落盘",
+          "param": "ansible-vault; no plaintext passwords in repo",
+          "cmd": "ansible-vault view group_vars/all/vault.yml | head -5",
+          "check": "git grep -n \"credential\" -- ansible/ | head -10"
+        }
       ]
     },
     {
@@ -845,6 +1372,20 @@ a { color: #58a6ff; }
         "supply",
         "build",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "黄金镜像最小化与补丁基线",
+          "param": "minimal packages; unattended-upgrades; CIS OS benchmark",
+          "cmd": "dpkg -l | wc -l; unattended-upgrade --dry-run -d | head -20",
+          "check": "lynis audit system --quick | grep -E \"WARNING|SUGGESTION\" | head -10"
+        },
+        {
+          "item": "镜像签名与校验",
+          "param": "image digest pin; verify before deploy",
+          "cmd": "sha256sum /var/lib/libvirt/images/k3s-golden.qcow2",
+          "check": "grep -n \"digest\" vagrant/nodes.yml"
+        }
       ]
     },
     {
@@ -864,6 +1405,20 @@ a { color: #58a6ff; }
         "fleet",
         "build",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "集群清单与版本矩阵",
+          "param": "fleet registry; supported version N-2",
+          "cmd": "kubectl config get-contexts",
+          "check": "for c in $(kubectl config get-contexts -o name); do kubectl --context $c version -o short; done"
+        },
+        {
+          "item": "统一定期升级窗口",
+          "param": "staged rollout 1 canary then 20% batches",
+          "cmd": "kubectl --context CANARY get nodes -o wide",
+          "check": "kubectl --context CANARY get pods -A | grep -c Running"
+        }
       ]
     },
     {
@@ -882,6 +1437,20 @@ a { color: #58a6ff; }
         "ext",
         "fleet",
         "upgrade"
+      ],
+      "hardening": [
+        {
+          "item": "按批次滚动并设中断阈值",
+          "param": "maxUnavailable=1; drain + wait ready",
+          "cmd": "kubectl drain NODE --ignore-daemonsets --delete-emptydir-data",
+          "check": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.metadata.name} {.status.nodeInfo.kubeletVersion}{\\\"\\n\\\"}{end}\""
+        },
+        {
+          "item": "升级前快照与回滚点",
+          "param": "etcd snapshot + config backup before each batch",
+          "cmd": "k3s etcd-snapshot save --name pre-upgrade-$(date +%F)",
+          "check": "k3s etcd-snapshot ls | tail -5"
+        }
       ]
     },
     {
@@ -901,6 +1470,20 @@ a { color: #58a6ff; }
         "fleet",
         "deploy",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "namespace ResourceQuota 与 LimitRange",
+          "param": "requests/limits default; quota cpu=20 mem=40Gi",
+          "cmd": "kubectl get quota -A; kubectl get limitrange -A",
+          "check": "kubectl describe quota -A | grep -E \"Used|Hard\" | head -20"
+        },
+        {
+          "item": "容量水位与扩容阈值",
+          "param": "node cpu<70%; etcd db size<8Gi; disk<80%",
+          "cmd": "kubectl top nodes; ETCDCTL_API=3 etcdctl endpoint status --write-out=table",
+          "check": "df -h /var/lib/rancher/k3s/server/db"
+        }
       ]
     },
     {
@@ -919,6 +1502,20 @@ a { color: #58a6ff; }
         "ext",
         "network",
         "expose"
+      ],
+      "hardening": [
+        {
+          "item": "四层 LB TLS 终止与健康检查",
+          "param": "backend /readyz; TLS1.2+; cipher whitelist",
+          "cmd": "kubectl -n kube-system get svc kubernetes -o yaml | grep -A5 loadBalancer",
+          "check": "curl -ksI API_LB:6443/readyz | head -5"
+        },
+        {
+          "item": "DNS 短 TTL 与健康剔除",
+          "param": "TTL 30s; unhealthy threshold 2",
+          "cmd": "dig +short API_LB",
+          "check": "for i in 1 2 3; do curl -ks -o /dev/null -w \"%{http_code}\\n\" API_LB:6443/readyz; done"
+        }
       ]
     },
     {
@@ -938,6 +1535,20 @@ a { color: #58a6ff; }
         "network",
         "expose",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "mTLS STRICT 与默认拒绝",
+          "param": "PeerAuthentication mtls STRICT per namespace",
+          "cmd": "kubectl get peerauthentication -A -o yaml | grep -A3 mtls",
+          "check": "kubectl exec -it POD -- curl -s SERVICE:8080/health"
+        },
+        {
+          "item": "Sidecar 资源限制与注入白名单",
+          "param": "namespace label istio-injection=enabled; limits 100m/128Mi",
+          "cmd": "kubectl get namespace -L istio-injection",
+          "check": "kubectl get pods -A | grep -c \"istio-proxy\""
+        }
       ]
     },
     {
@@ -957,6 +1568,20 @@ a { color: #58a6ff; }
         "network",
         "expose",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "入口 WAF 规则与速率限制",
+          "param": "OWASP CRS; 100 req/min per IP",
+          "cmd": "kubectl -n ingress-nginx get cm ingress-nginx-controller -o yaml | grep -E \"limit-rps|modsecurity\"",
+          "check": "curl -sI -o /dev/null -w \"%{http_code}\" NODE_IP:30080"
+        },
+        {
+          "item": "L3/L4 清洗与告警联动",
+          "param": "upstream scrub center; alert to oncall",
+          "cmd": "kubectl -n ingress-nginx logs -l app.kubernetes.io/component=controller --tail=50 | grep -c 429",
+          "check": "curl -s NODE_IP:30080/healthz"
+        }
       ]
     },
     {
@@ -975,6 +1600,20 @@ a { color: #58a6ff; }
         "ext",
         "identity",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "OIDC 参数与 groups 声明",
+          "param": "--oidc-issuer-url / --oidc-client-id / --oidc-username-claim=email",
+          "cmd": "grep -E \"oidc-\" /etc/rancher/k3s/config.yaml",
+          "check": "kubectl --as=USER_ACCOUNT auth can-i get pods -A"
+        },
+        {
+          "item": "MFA 与短期令牌",
+          "param": "MFA enforced; token lifetime <=1h",
+          "cmd": "kubectl get configmap -n kube-system oidc -o yaml | grep -i lifetime",
+          "check": "kubectl auth whoami --as=USER_ACCOUNT"
+        }
       ]
     },
     {
@@ -993,6 +1632,20 @@ a { color: #58a6ff; }
         "ext",
         "identity",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "禁用自动挂载 + audience 限定",
+          "param": "automountServiceAccountToken=false; audience=api",
+          "cmd": "kubectl get sa -A -o jsonpath=\"{range .items[*]}{.metadata.namespace}/{.metadata.name} {.automountServiceAccountToken}{\\\"\\n\\\"}{end}\"",
+          "check": "kubectl get --raw /api/v1/serviceaccounts | head -c 200"
+        },
+        {
+          "item": "短期 projected token",
+          "param": "expirationSeconds=3600; boundObjectRef",
+          "cmd": "kubectl create token SA -n NS --duration=1h | cut -d. -f2 | base64 -d",
+          "check": "kubectl get pod -n NS -o yaml | grep -A5 projected"
+        }
       ]
     },
     {
@@ -1011,6 +1664,20 @@ a { color: #58a6ff; }
         "ext",
         "identity",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "工作负载身份绑定 KMS 角色",
+          "param": "IRSA/GKE WI; no node-wide credentials",
+          "cmd": "kubectl -n NS get sa SA -o jsonpath=\"{.metadata.annotations}\"",
+          "check": "kubectl exec -it POD -- env | grep -i AWS_ROLE"
+        },
+        {
+          "item": "最小权限角色与定期复核",
+          "param": "one role per workload; review quarterly",
+          "cmd": "aws iam get-role --role-name WORKLOAD_ROLE --query \"Role.AssumePolicyDocument\"",
+          "check": "kubectl auth can-i --as=system:serviceaccount:NS:SA list secrets"
+        }
       ]
     },
     {
@@ -1029,6 +1696,20 @@ a { color: #58a6ff; }
         "ext",
         "governance",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "策略仓库化与 CI 校验",
+          "param": "Kyverno/Gatekeeper policies in git; kyverno test",
+          "cmd": "kyverno test policies/",
+          "check": "kubectl get clusterpolicy -o jsonpath=\"{range .items[*]}{.metadata.name}{\\\"\\n\\\"}{end}\""
+        },
+        {
+          "item": "dryrun 先行再 enforce",
+          "param": "validationFailureAction=audit then enforce",
+          "cmd": "kubectl get clusterpolicy -o yaml | grep validationFailureAction",
+          "check": "kubectl apply --dry-run=server -f test-pod.yaml"
+        }
       ]
     },
     {
@@ -1047,6 +1728,20 @@ a { color: #58a6ff; }
         "ext",
         "governance",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "敏感数据标识与加密要求",
+          "param": "PII/secret labels; encryption required",
+          "cmd": "kubectl get cm -A -o jsonpath=\"{range .items[*]}{.metadata.namespace}/{.metadata.name}{\\\"\\n\\\"}{end}\" | head -20",
+          "check": "kubectl get secret -A | wc -l"
+        },
+        {
+          "item": "访问最小化与留存策略",
+          "param": "RBAC per data class; retention 90d",
+          "cmd": "kubectl get rolebindings -A | head -20",
+          "check": "kubectl get pvc -A -o custom-columns=NS:.metadata.namespace,SIZE:.status.capacity.storage"
+        }
       ]
     },
     {
@@ -1065,6 +1760,20 @@ a { color: #58a6ff; }
         "ext",
         "governance",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "合规基线自动出报告",
+          "param": "kube-bench + policy reports scheduled",
+          "cmd": "kubectl get policyreport -A | head -20",
+          "check": "kube-bench --benchmark k3s --json | jq .Totals"
+        },
+        {
+          "item": "例外登记与到期复核",
+          "param": "waiver register with expiry; owner",
+          "cmd": "kubectl get clusterpolicy -o yaml | grep -A3 exclude",
+          "check": "git log --oneline -- policies/ | head -5"
+        }
       ]
     },
     {
@@ -1084,6 +1793,20 @@ a { color: #58a6ff; }
         "supplychain",
         "deploy",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "私有仓库镜像签名与不可变标签",
+          "param": "cosign verify; digest pin; immutability on",
+          "cmd": "cosign verify --key cosign.pub REGISTRY/APP:TAG | head -20",
+          "check": "crictl images --digests | head -10"
+        },
+        {
+          "item": "仓库认证与漏洞门禁",
+          "param": "pull credential scoped; scan on push",
+          "cmd": "kubectl -n NS get secret REGSEC -o jsonpath=\"{.data[\\\".dockerconfigjson\\\"]}\" | base64 -d | head -c 200",
+          "check": "trivy image REGISTRY/APP:TAG --exit-code 1 --severity HIGH,CRITICAL"
+        }
       ]
     },
     {
@@ -1103,6 +1826,20 @@ a { color: #58a6ff; }
         "supplychain",
         "build",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "构建产物签名与来源证明",
+          "param": "cosign sign + SLSA provenance; no untrusted base",
+          "cmd": "cosign verify --certificate-identity-regexp CI REGISTRY/APP:TAG",
+          "check": "crictl inspecti REGISTRY/APP:TAG | grep -i digest"
+        },
+        {
+          "item": "部署凭据短期化与审批",
+          "param": "OIDC federation; no static kubeconfig in CI",
+          "cmd": "kubectl auth can-i --as=system:serviceaccount:CI_NS:CI_SA create deploy -n NS",
+          "check": "git grep -n \"kubeconfig\" -- .github/ 2>/dev/null | head -5"
+        }
       ]
     },
     {
@@ -1122,6 +1859,20 @@ a { color: #58a6ff; }
         "supplychain",
         "secure",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "镜像签名校验准入",
+          "param": "cosign policy controller verify; key in KMS",
+          "cmd": "kubectl get clusterpolicy -o yaml | grep -i cosign",
+          "check": "kubectl apply --dry-run=server -f unsigned-pod.yaml"
+        },
+        {
+          "item": "生成并归档 SBOM",
+          "param": "syft -> SPDX JSON; attach to image",
+          "cmd": "syft REGISTRY/APP:TAG -o spdx-json > sbom.spdx.json",
+          "check": "cosign attest --predicate sbom.spdx.json --type spdx REGISTRY/APP:TAG"
+        }
       ]
     },
     {
@@ -1140,6 +1891,20 @@ a { color: #58a6ff; }
         "ext",
         "supplychain",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "镜像扫描阻断高危",
+          "param": "Trivy severity HIGH,CRITICAL; exit-code 1",
+          "cmd": "trivy image REGISTRY/APP:TAG --severity HIGH,CRITICAL --exit-code 1",
+          "check": "trivy rootfs / --severity HIGH,CRITICAL --exit-code 0 | head -20"
+        },
+        {
+          "item": "节点与依赖定期扫描",
+          "param": "trivy k8s --report summary; weekly",
+          "cmd": "trivy k8s --report summary cluster | head -30",
+          "check": "kubectl get nodes -o jsonpath=\"{range .items[*]}{.status.nodeInfo.kubeletVersion}{\\\"\\n\\\"}{end}\" | sort -u"
+        }
       ]
     },
     {
@@ -1159,6 +1924,20 @@ a { color: #58a6ff; }
         "supplychain",
         "secure",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "Falco 规则覆盖逃逸行为",
+          "param": "rules: mount host path, privileged shell, reverse shell",
+          "cmd": "kubectl -n falco get pod -o wide",
+          "check": "kubectl -n falco logs -l app=falco --tail=50 | grep -i \"Warning\""
+        },
+        {
+          "item": "告警接 SIEM 并演练",
+          "param": "falcosidekick -> SIEM; test rule triggered",
+          "cmd": "kubectl -n falco logs -l app=falcosidekick --tail=20",
+          "check": "kubectl exec -it POD -- sh -c \"touch /etc/poc\" 2>&1 | head -3"
+        }
       ]
     },
     {
@@ -1177,6 +1956,20 @@ a { color: #58a6ff; }
         "ext",
         "secret",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "KMS 插件高可用与密钥轮换",
+          "param": "kms v2; 3 endpoints; rotation 90d",
+          "cmd": "kubectl -n kube-system get cm encryption-config -o yaml | grep -A3 kms",
+          "check": "kubectl get --raw /api/v1/namespaces/default/secrets | head -c 200"
+        },
+        {
+          "item": "KMS 审计与最小权限",
+          "param": "audit decrypt calls; service account scoped",
+          "cmd": "kubectl -n kms-system get clusterrolebinding -o yaml | head -30",
+          "check": "kubectl auth can-i --as=system:serviceaccount:kms-system:sa get secrets"
+        }
       ]
     },
     {
@@ -1195,6 +1988,20 @@ a { color: #58a6ff; }
         "ext",
         "secret",
         "secure"
+      ],
+      "hardening": [
+        {
+          "item": "Vault HA 与自动解封",
+          "param": "3 nodes; raft; auto-unseal via KMS",
+          "cmd": "vault status | grep -E \"Initialized|Sealed|HA Mode\"",
+          "check": "vault operator raft list-peers"
+        },
+        {
+          "item": "Short-lived dynamic secrets",
+          "param": "ttl=1h; revoke on pod deletion",
+          "cmd": "vault read database/creds/readonly | head -10",
+          "check": "vault list sys/leases/lookup/database/creds/readonly | head -10"
+        }
       ]
     },
     {
@@ -1213,6 +2020,20 @@ a { color: #58a6ff; }
         "ext",
         "secret",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "SOPS 加密清单入库",
+          "param": "age key in KMS; .sops.yaml per namespace",
+          "cmd": "sops --decrypt secret.enc.yaml | head -10",
+          "check": "git grep -l \"sops\" -- ansible/ | head -10"
+        },
+        {
+          "item": "SealedSecret 控制器密钥备份",
+          "param": "controller private key offline backup",
+          "cmd": "kubectl -n sealed-secrets get secret -o name | head -5",
+          "check": "kubeseal --fetch-cert > sealed-cert.pem && openssl x509 -in sealed-cert.pem -noout -dates"
+        }
       ]
     },
     {
@@ -1232,6 +2053,20 @@ a { color: #58a6ff; }
         "secret",
         "secure",
         "upgrade"
+      ],
+      "hardening": [
+        {
+          "item": "证书与 token 轮转日程",
+          "param": "leaf cert 1y; SA token 1h; rotate quarterly",
+          "cmd": "kubectl get certificates -A --sort-by=.status.notAfter | tail -10",
+          "check": "kubectl get secret -A -o jsonpath=\"{range .items[?(@.type==\\\"kubernetes.io/service-account-token\\\")]}{.metadata.name}{\\\"\\n\\\"}{end}\""
+        },
+        {
+          "item": "轮转后验证旧凭据失效",
+          "param": "old token revoked; new token works",
+          "cmd": "kubectl create token SA -n NS --duration=1h > /tmp/newtoken",
+          "check": "kubectl --token=$(cat /tmp/newtoken) auth whoami"
+        }
       ]
     },
     {
@@ -1250,6 +2085,20 @@ a { color: #58a6ff; }
         "ext",
         "observe",
         "observability"
+      ],
+      "hardening": [
+        {
+          "item": "TSDB 容量与长期指标",
+          "param": "retention 15d local; Thanos/S3 1y; resources limited",
+          "cmd": "kubectl -n monitoring get sts prometheus -o yaml | grep -E \"retention|resources\"",
+          "check": "kubectl -n monitoring exec prometheus-0 -- promtool query instant up | head -10"
+        },
+        {
+          "item": "抓取目标 TLS 与认证",
+          "param": "scheme=https; bearerTokenFile; relabel secure",
+          "cmd": "kubectl -n monitoring get cm prometheus-server -o yaml | grep -A4 bearerTokenFile",
+          "check": "kubectl -n monitoring logs prometheus-0 --tail=20 | grep -i error"
+        }
       ]
     },
     {
@@ -1268,6 +2117,20 @@ a { color: #58a6ff; }
         "ext",
         "observe",
         "observability"
+      ],
+      "hardening": [
+        {
+          "item": "日志留存与不可篡改",
+          "param": "retention 30d; object lock; tenant isolation",
+          "cmd": "kubectl -n logging get cm loki -o yaml | grep -A4 retention",
+          "check": "kubectl -n logging logs -l app=loki --tail=20 | grep -i error"
+        },
+        {
+          "item": "采集审计日志并关联",
+          "param": "promtail scrape /var/log/kubernetes/audit.log",
+          "cmd": "kubectl -n logging get ds promtail -o yaml | grep -A4 audit",
+          "check": "kubectl -n logging exec -it POD -- sh -c \"wget -qO- localhost:3100/loki/api/v1/labels\""
+        }
       ]
     },
     {
@@ -1286,6 +2149,20 @@ a { color: #58a6ff; }
         "ext",
         "observe",
         "observability"
+      ],
+      "hardening": [
+        {
+          "item": "采样率与敏感字段脱敏",
+          "param": "sampling 1%; strip auth headers; retention 7d",
+          "cmd": "kubectl -n tracing get cm collector -o yaml | grep -A4 sampling",
+          "check": "kubectl -n tracing logs -l app=collector --tail=20 | grep -i error"
+        },
+        {
+          "item": "追踪链路跨服务贯通",
+          "param": "propagation W3C traceparent; ingress inject",
+          "cmd": "kubectl -n ingress-nginx get cm -o yaml | grep -i trace",
+          "check": "curl -s -H \"traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01\" APP/healthz"
+        }
       ]
     },
     {
@@ -1304,6 +2181,20 @@ a { color: #58a6ff; }
         "ext",
         "observe",
         "observability"
+      ],
+      "hardening": [
+        {
+          "item": "告警路由与抑制规则",
+          "param": "route by severity/team; inhibit duplicates; repeat 4h",
+          "cmd": "kubectl -n monitoring get cm alertmanager -o yaml | grep -A10 route:",
+          "check": "kubectl -n monitoring port-forward svc/alertmanager 9093 &"
+        },
+        {
+          "item": "值班接收与静默审计",
+          "param": "PagerDuty webhook; silence requires reason+expiry",
+          "cmd": "kubectl -n monitoring get secret alertmanager -o yaml | grep -i pager",
+          "check": "amtool alert query --alertmanager.url=localhost:9093"
+        }
       ]
     },
     {
@@ -1322,6 +2213,20 @@ a { color: #58a6ff; }
         "ext",
         "observe",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "SLI 定义与错误预算",
+          "param": "availability 99.9%; latency P95<300ms; budget 43m/month",
+          "cmd": "kubectl -n monitoring get prometheusrule -o yaml | grep -A6 slo",
+          "check": "promtool query instant \"sum(rate(http_requests_total{code=~\\\"5..\\\"}[5m]))\""
+        },
+        {
+          "item": "预算耗尽冻结发布",
+          "param": "burn rate alert; deploy freeze via policy",
+          "cmd": "kubectl get clusterpolicy -o yaml | grep -i \"burn\"",
+          "check": "kubectl -n monitoring get prometheusrule -o yaml | grep -A3 BurnRate"
+        }
       ]
     },
     {
@@ -1340,6 +2245,20 @@ a { color: #58a6ff; }
         "ext",
         "resilience",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "定时快照异地留存",
+          "param": "schedule 0 3 * * *; retention 30d; offsite copy",
+          "cmd": "k3s etcd-snapshot save --name daily-$(date +%F)",
+          "check": "k3s etcd-snapshot ls | tail -5"
+        },
+        {
+          "item": "PVC 快照一致性",
+          "param": "VolumeSnapshot before app upgrade; application quiesce",
+          "cmd": "kubectl get volumesnapshot -A",
+          "check": "kubectl get volumesnapshotcontent -o yaml | grep -E \"readyToUse|restoreSize\""
+        }
       ]
     },
     {
@@ -1358,6 +2277,20 @@ a { color: #58a6ff; }
         "ext",
         "resilience",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "备份异地加密复制",
+          "param": "restic/S3 cross-region; KMS encrypted; weekly verify",
+          "cmd": "restic snapshots --repo s3:corp-backup/k3s | tail -5",
+          "check": "restic check --repo s3:corp-backup/k3s"
+        },
+        {
+          "item": "RPO/RTO 量化并跟踪",
+          "param": "RPO<=15min; RTO<=4h; documented per service",
+          "cmd": "kubectl get cm -n ops dr-policy -o yaml | grep -E \"rpo|rto\"",
+          "check": "kubectl -n ops get job -o wide | grep dr"
+        }
       ]
     },
     {
@@ -1376,6 +2309,20 @@ a { color: #58a6ff; }
         "ext",
         "resilience",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "季度恢复演练到隔离集群",
+          "param": "restore into lab cluster; compare object count",
+          "cmd": "k3s etcd-snapshot restore /backup/etcd-latest.db --name drill-$(date +%F)",
+          "check": "kubectl get pods -A | wc -l"
+        },
+        {
+          "item": "演练结果与差距闭环",
+          "param": "RTO measured; gaps filed and tracked",
+          "cmd": "kubectl -n ops get cm drill-result -o yaml | grep -E \"rto|gaps\"",
+          "check": "git log --oneline -- docs/k3s-peer-url-mismatch-recovery-runbook.md | head -3"
+        }
       ]
     },
     {
@@ -1394,6 +2341,20 @@ a { color: #58a6ff; }
         "ext",
         "resilience",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "受控故障注入与熔断",
+          "param": "chaos mesh experiment; scope single namespace; abort on SLO burn",
+          "cmd": "kubectl -n chaos-testing get pod -o wide",
+          "check": "kubectl -n chaos-testing get chaos -o yaml | grep -A3 duration"
+        },
+        {
+          "item": "演练窗口与回滚预案",
+          "param": "game day runbook; rollback command ready",
+          "cmd": "kubectl -n chaos-testing describe chaos NETWORK_LOSS | tail -20",
+          "check": "kubectl get pods -A | grep -c Running"
+        }
       ]
     },
     {
@@ -1412,6 +2373,20 @@ a { color: #58a6ff; }
         "ext",
         "delivery",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "Chart 版本锁定与校验",
+          "param": "Chart.yaml version pinned; helm lint; kubeval",
+          "cmd": "helm lint charts/APP; helm template APP charts/APP | kubectl apply --dry-run=server -f -",
+          "check": "helm list -A -o json | jq -r \".[].chart\""
+        },
+        {
+          "item": "values 敏感值外置",
+          "param": "no secrets in values; sops/vault refs",
+          "cmd": "grep -Rni \"password\\|token\" charts/*/values.yaml || true",
+          "check": "helm template APP charts/APP | grep -i \"credential\" | head -5"
+        }
       ]
     },
     {
@@ -1430,6 +2405,20 @@ a { color: #58a6ff; }
         "ext",
         "delivery",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "GitOps 自动同步与自检",
+          "param": "syncPolicy automated; selfHeal; prune; revision pinned",
+          "cmd": "argocd app get APP | grep -E \"Sync|Revision|Health\"",
+          "check": "argocd app diff APP | head -20"
+        },
+        {
+          "item": "应用权限隔离与审计",
+          "param": "per-app project; RBAC restrict; sync audit",
+          "cmd": "kubectl -n argocd get appproject -o yaml | grep -A5 sourceNamespaces",
+          "check": "argocd app history APP | tail -5"
+        }
       ]
     },
     {
@@ -1448,6 +2437,20 @@ a { color: #58a6ff; }
         "ext",
         "delivery",
         "deploy"
+      ],
+      "hardening": [
+        {
+          "item": "分批发布与自动回滚",
+          "param": "canary 5% -> 25% -> 100%; analysis on 5xx/latency",
+          "cmd": "kubectl -n APP get rollout -o yaml | grep -A10 steps:",
+          "check": "kubectl -n APP get rollout -o jsonpath=\"{.status.phase}\""
+        },
+        {
+          "item": "发布门禁与审计留痕",
+          "param": "require SLO ok; change ticket id in annotations",
+          "cmd": "kubectl -n APP get rollout -o jsonpath=\"{.metadata.annotations}\"",
+          "check": "kubectl -n APP describe rollout | grep -A5 Events"
+        }
       ]
     },
     {
@@ -1467,6 +2470,20 @@ a { color: #58a6ff; }
         "delivery",
         "deploy",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "所有变更走 Git 与工单",
+          "param": "commit signed; change id in manifest annotation",
+          "cmd": "git log --show-signature -5 | head -20",
+          "check": "kubectl get deploy -A -o jsonpath=\"{range .items[*]}{.metadata.name} {.metadata.annotations.change\\.id}{\\\"\\n\\\"}{end}\""
+        },
+        {
+          "item": "漂移检测与告警",
+          "param": "argocd diff; drift alert to oncall",
+          "cmd": "argocd app list | grep -v Synced",
+          "check": "kubectl get events -A --sort-by=.lastTimestamp | tail -10"
+        }
       ]
     },
     {
@@ -1485,6 +2502,20 @@ a { color: #58a6ff; }
         "ext",
         "org",
         "recover"
+      ],
+      "hardening": [
+        {
+          "item": "值班轮换与升级路径",
+          "param": "primary/secondary; SLA ack 5m; escalation matrix",
+          "cmd": "cat docs/runbooks/oncall.md | head -20",
+          "check": "kubectl get cm -n ops oncall -o yaml | grep -E \"primary|secondary\""
+        },
+        {
+          "item": "Runbook 可执行性演练",
+          "param": "quarterly drill; commands tested; last verified date",
+          "cmd": "grep -R \"last verified\" docs/runbooks/ | head -10",
+          "check": "bash -n scripts/*.sh"
+        }
       ]
     },
     {
@@ -1503,6 +2534,20 @@ a { color: #58a6ff; }
         "ext",
         "org",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "SOP 版本化与考核",
+          "param": "SOP in git; annual exam; accession for new operator",
+          "cmd": "git log --oneline -- docs/sop/ | head -5",
+          "check": "kubectl get cm -n ops training -o yaml | grep -A5 exam"
+        },
+        {
+          "item": "权限授予与培训绑定",
+          "param": "no production access before training passed",
+          "cmd": "kubectl get rolebinding -A | grep -i training",
+          "check": "kubectl auth can-i --as=NEW_USER get pods -A"
+        }
       ]
     },
     {
@@ -1522,6 +2567,20 @@ a { color: #58a6ff; }
         "org",
         "secure",
         "governance"
+      ],
+      "hardening": [
+        {
+          "item": "季度权限复核与回收",
+          "param": "review every clusterrolebinding; remove stale",
+          "cmd": "kubectl get clusterrolebindings -o json | jq -r \".items[].subjects[]?.name\" | sort -u | head -30",
+          "check": "kubectl get users -A 2>/dev/null || kubectl get sa -A | wc -l"
+        },
+        {
+          "item": "离职与转岗自动回收",
+          "param": "HR event triggers revoke; audit log proof",
+          "cmd": "kubectl delete clusterrolebinding STALE_BINDING --dry-run=server",
+          "check": "kubectl get clusterrolebindings | wc -l"
+        }
       ]
     },
     {
@@ -1540,6 +2599,20 @@ a { color: #58a6ff; }
         "ext",
         "org",
         "observe"
+      ],
+      "hardening": [
+        {
+          "item": "资源请求与实际用量对齐",
+          "param": "requests right-sized; VPA recommendations; no CPU throttling",
+          "cmd": "kubectl top pod -A --containers | head -20",
+          "check": "kubectl get pods -A -o jsonpath=\"{range .items[*]}{.metadata.name} {.spec.containers[0].resources.requests.cpu}{\\\"\\n\\\"}{end}\" | head -20"
+        },
+        {
+          "item": "闲置资源与预算告警",
+          "param": "TTL for lab namespaces; budget alert 80%",
+          "cmd": "kubectl get namespace -L owner,expires",
+          "check": "kubectl get quota -A | grep -A5 \"budget\""
+        }
       ]
     }
   ],
@@ -1866,20 +2939,61 @@ function renderLayered(data, state, opts) {
   }).join('');
 }
 
+function compactNode(n, state, opts) {
+  var status = currentStatus(n.id, state);
+  var ref = referenceLabel(n, opts);
+  return '<button type="button" class="node net-node" data-node="' + esc(n.id) + '">' +
+    '<span class="node-name">' + esc(n.name) + '</span>' +
+    '<span class="ref-badge" data-ref="' + esc(ref) + '">参考：' + esc(ref) + '</span>' +
+    '<span class="status-badge" data-status="' + esc(status) + '">现状：' + esc(status) +
+    '</span></button>';
+}
+
+function polarPoint(i, total, radius) {
+  var a = (-90 + i * 360 / total) * Math.PI / 180;
+  return {x: 50 + radius * Math.cos(a), y: 50 + radius * Math.sin(a)};
+}
+
 function renderNetwork(data, state, opts) {
   var o = opts || {};
   var nodes = visibleNodes(data, o);
+  var groups = (data && data.groups) || [];
+  var core = groups.filter(function (g) { return g.id.indexOf('core-') === 0; });
+  var ext = groups.filter(function (g) { return g.id.indexOf('core-') !== 0; });
+  var points = [];
+  core.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, core.length, 27)}); });
+  ext.forEach(function (g, i) { points.push({g: g, p: polarPoint(i, ext.length, 43)}); });
+  var lines = points.map(function (e) {
+    return '<line x1="50" y1="50" x2="' + e.p.x.toFixed(2) +
+      '" y2="' + e.p.y.toFixed(2) + '" />';
+  }).join('');
+  var hubs = points.map(function (e) {
+    var own = nodes.filter(function (n) { return n.group === e.g.id; });
+    var chips = own.length ? own.map(function (n) {
+      return compactNode(n, state, o);
+    }).join('') : '<span class="empty">无节点</span>';
+    var kind = e.g.id.indexOf('core-') === 0 ? 'core' : 'ext';
+    return '<div class="net-hub ' + kind + '" data-hub="' + esc(e.g.id) +
+      '" style="left:' + e.p.x.toFixed(2) + '%;top:' + e.p.y.toFixed(2) + '%">' +
+      '<h4>' + esc(e.g.name) + '</h4><div class="hub-nodes">' + chips + '</div></div>';
+  }).join('');
   var ids = {};
   nodes.forEach(function (n) { ids[n.id] = true; });
   var edges = ((data && data.edges) || []).filter(function (e) {
     return ids[e.from] && ids[e.to];
   });
-  return '<div class="network"><div class="hub">集群内核</div>' +
-    '<div class="spokes">' + cardList(nodes, state, o) + '</div>' +
-    '<ul class="edges">' + edges.map(function (e) {
-      return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
-        '</b><span>' + esc(e.to) + '</span></li>';
-    }).join('') + '</ul></div>';
+  var edgeList = edges.map(function (e) {
+    return '<li><span>' + esc(e.from) + '</span><b>' + esc(e.kind) +
+      '</b><span>' + esc(e.to) + '</span></li>';
+  }).join('');
+  return '<div class="network">' +
+    '<div class="net-legend">内核 5 组 · 外围体系 12 域 · 边：提供 / 依赖 / 替代 / 兜底</div>' +
+    '<svg class="network-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
+    lines + '</svg>' +
+    '<div class="net-core">集群内核</div>' +
+    '<div class="net-tier core-tier">内核组件</div>' +
+    '<div class="net-tier ext-tier">外围体系</div>' + hubs +
+    '<ul class="edges">' + edgeList + '</ul></div>';
 }
 
 function renderLifecycle(data, state, opts) {
@@ -1971,9 +3085,17 @@ function renderDetail(node, state, viewOpts) {
     return '<option value="' + esc(v) + '"' +
       (currentStatus(node.id, s) === v ? ' selected' : '') + '>' + esc(v) + '</option>';
   }).join('');
+  var hard = (node.hardening || []).map(function (h) {
+    return '<li><b>' + esc(h.item) + '</b>' +
+      '<div>参数：<code>' + esc(h.param) + '</code></div>' +
+      '<div>命令：<code>' + esc(h.cmd) + '</code></div>' +
+      '<div>验证：<code>' + esc(h.check) + '</code></div></li>';
+  }).join('');
+  var hardening = hard ? '<section class="hardening"><h3>加固项清单</h3><ol>' +
+    hard + '</ol></section>' : '<section class="hardening"><h3>加固项清单</h3><p>待补</p></section>';
   return '<article class="detail"><h2>' + esc(node.name) +
     ' <span class="ref-badge" data-ref="' + esc(ref) + '">参考：' + esc(ref) +
-    '</span></h2><dl>' + fields + '</dl>' +
+    '</span></h2><dl>' + fields + '</dl>' + hardening +
     '<div class="status"><label for="status-' + esc(node.id) + '">你的现状</label>' +
     '<select id="status-' + esc(node.id) + '" data-status-for="' + esc(node.id) + '">' +
     opts + '</select></div></article>';

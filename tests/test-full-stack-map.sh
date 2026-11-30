@@ -179,6 +179,10 @@ for token in ['map-data', 'renderLayered', 'renderNetwork', 'renderLifecycle',
 emit(not re.search(r'https?://|fetch\(|XMLHttpRequest|src=', boot), 'map-boot 无网络与外部资源')
 emit("closest(ev.target, 'data-node')) && t.tagName === 'BUTTON'" in boot,
      '节点点击只响应按钮，避免 L3 行误跳 L2')
+css = re.search(r'<style>(.*?)</style>', html, re.S)
+css = css.group(1) if css else ''
+for token in ['.network-svg', '.net-hub', '.net-spoke', 'position: absolute']:
+    emit(token in css, '关系网布局样式含 %s' % token)
 emit('data-gaps"' not in boot, '只看缺口复选框属性无多余引号')
 emit('手动选择上方文本' in boot, '导出失败时提示手动复制')
 emit('finally {' in boot and 'removeChild(ta)' in boot, '导出的临时 textarea 必定清理')
@@ -230,6 +234,18 @@ var kinds = ['提供', '依赖', '替代', '兜底'];
 emit(kinds.every(function (k) { return views.network.indexOf(k) !== -1; }), '关系网含四种边标签');
 var missingStages = data.stages.filter(function (s) { return views.lifecycle.indexOf(s.name) === -1; });
 emit(missingStages.length === 0, '生命周期含 7 个阶段名', '缺：' + missingStages.length);
+
+// 关系网：中心 + 同级域中心 + 放射连线，而不是扁平列表
+var hubs = views.network.match(/data-hub="/g) || [];
+emit(hubs.length >= data.groups.length, '关系网含同级域中心', '实际 ' + hubs.length);
+emit(data.groups.every(function (g) {
+  return views.network.indexOf('data-hub="' + g.id + '"') !== -1;
+}), '每个域在关系网中都有自己的中心');
+emit(views.network.indexOf('外围体系') !== -1, '关系网标出内核与外围两层');
+var lines = views.network.match(/<line /g) || [];
+emit(lines.length >= data.groups.length, '关系网绘制中心到域中心的连线', '实际 ' + lines.length);
+var positioned = views.network.match(/style="left:[\d.]+%;top:[\d.]+%"/g) || [];
+emit(positioned.length >= data.groups.length, '关系网节点按坐标放射布局', '实际 ' + positioned.length);
 
 // 生命周期阶段归属：治理标签并入最后的“升级 / 治理”阶段
 var stageHtml = {};
@@ -295,6 +311,27 @@ var detail = renderDetail(node, {etcd: '部分'});
 var labels = ['作用', '主流工具', '上游依赖', '下游影响', '建议补法', '证据链接', '常见坑'];
 emit(labels.every(function (l) { return detail.indexOf(l) !== -1; }),
      'renderDetail 含 7 个内容字段标签');
+
+// L2 加固项：每个节点都有可照着做的参数、命令与验证方法
+var badHardening = data.nodes.filter(function (n) {
+  if (!Array.isArray(n.hardening) || n.hardening.length < 2) return true;
+  return n.hardening.some(function (h) {
+    return !h.item || !h.param || !h.cmd || !h.check;
+  });
+});
+emit(badHardening.length === 0, '每个节点至少 2 条含参数/命令/验证的加固项',
+     '不合格 ' + badHardening.length);
+var etcdNode = data.nodes.find(function (n) { return n.id === 'etcd'; });
+var etcdDetail = renderDetail(etcdNode, {});
+var h0 = (etcdNode.hardening || [])[0] || {cmd: '#missing', param: '#missing'};
+function escTest(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+emit(etcdDetail.indexOf('加固项') !== -1 &&
+     etcdDetail.indexOf(escTest(h0.cmd)) !== -1 &&
+     etcdDetail.indexOf(escTest(h0.param)) !== -1,
+     'L2 详情展示具体参数与可执行命令');
 emit(detail.indexOf('你的现状') !== -1 && detail.indexOf('部分') !== -1,
      'renderDetail 含现状与回显状态');
 
